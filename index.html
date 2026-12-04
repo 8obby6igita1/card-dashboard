@@ -390,7 +390,7 @@ function renderCards() {
       <div class="c-bal">
         <div class="cell-label hide-sm">Balance</div>
         <div class="bal num">${money(c.current_balance)}</div>
-        <div class="bar ${cls}"><span style="width:${Math.min(pct, 100).toFixed(1)}%"></span></div>
+        <div class="bar ${cls}"><span style="width:${Math.max(0, Math.min(pct, 100)).toFixed(1)}%"></span></div>
         <div class="mini muted num">${c.credit_limit ? pct.toFixed(0) + '% of ' + money(c.credit_limit) + limitNote(c) : 'No limit reported'} · Avail ${money(c.available_credit)}</div>
       </div>
       <div class="c-due">
@@ -579,6 +579,44 @@ async function route() {
 }
 window.addEventListener('hashchange', route);
 
+// ---------- background sync ----------
+// n8n replies as soon as a sync starts (a full sync with several banks can take minutes, longer than an
+// HTTP request may stay open). The page polls the card list until every bank has a newer last_attempt.
+async function waitForSync(startedAt, { itemId = null, timeoutMs = 6 * 60 * 1000 } = {}) {
+  const t0 = Date.now();
+  const start = Date.parse(startedAt) || (Date.now() - 5000);
+  while (Date.now() - t0 < timeoutMs) {
+    await new Promise(r => setTimeout(r, 4000));
+    const list = (await api(BASE + '/cards')).map(normalizeCard);
+    if (!location.hash) { cards = list; renderStats(); renderCards(); }   // new cards appear as they land
+    $('#synced').textContent = `Syncing… ${Math.round((Date.now() - t0) / 1000)}s`;
+    const banks = new Map(list.map(c => [c.item_id, c]));
+    const pending = [...banks.values()].filter(c => !(Date.parse(c.last_attempt || 0) >= start));
+    if ((!itemId || banks.has(itemId)) && !pending.length) {
+      return { failed: [...banks.values()].filter(c => c.error_code) };
+    }
+  }
+  const e = new Error('Sync is still running'); e.timeout = true; throw e;
+}
+async function runSync(startRequest, opts = {}) {
+  const btn = $('#refresh');
+  if (btn.classList.contains('is-busy')) return;
+  setBusy(btn, true);
+  $('#synced').textContent = 'Syncing…';
+  try {
+    const res = await startRequest();
+    const { failed } = await waitForSync(res.started_at, { itemId: res.item_id, ...opts });
+    await route();
+    setBusy(btn, false);
+    flashButton(btn, !failed.length, failed.length ? `${failed.length} bank${failed.length > 1 ? 's' : ''} need attention` : 'Synced');
+  } catch (err) {
+    setBusy(btn, false);
+    await route().catch(() => {});
+    flashButton(btn, false, err.timeout ? 'Still syncing' : 'Failed');
+    if (!err.timeout) alert('Sync failed: ' + err.message);
+  }
+}
+
 // ---------- Plaid Link ----------
 function startLink(token, receivedRedirectUri) {
   const handler = Plaid.create({
@@ -587,13 +625,10 @@ function startLink(token, receivedRedirectUri) {
     onSuccess: async (public_token, meta) => {
       const mode = sessionMode();
       localStorage.removeItem('link');
-      try {
-        if (mode === 'update') await api(BASE + '/refresh', { method: 'POST', body: '{}' });
-        else await api(BASE + '/exchange', { method: 'POST',
-          body: JSON.stringify({ public_token, institution_name: meta.institution?.name }) });
-      } catch (e) { alert('Link failed: ' + e.message); }
       history.replaceState(null, '', location.pathname);
-      route();
+      await runSync(() => mode === 'update'
+        ? api(BASE + '/refresh', { method: 'POST', body: '{}' })
+        : api(BASE + '/exchange', { method: 'POST', body: JSON.stringify({ public_token, institution_name: meta.institution?.name }) }));
     },
     onExit: () => { localStorage.removeItem('link'); },
   });
@@ -613,23 +648,7 @@ async function openLink(itemId, btn) {
 }
 $('#link').addEventListener('click', e => openLink(undefined, e.currentTarget));
 
-$('#refresh').addEventListener('click', async e => {
-  const btn = e.currentTarget;
-  if (btn.classList.contains('is-busy')) return;
-  setBusy(btn, true);
-  try {
-    const results = await api(BASE + '/refresh', { method: 'POST', body: '{}' });
-    const failed = (results.items || []).filter(r => !r.ok);
-    if (failed.length) console.warn('Sync failures', failed);
-    await route();
-    setBusy(btn, false);
-    flashButton(btn, !failed.length, failed.length ? `${failed.length} bank${failed.length > 1 ? 's' : ''} failed` : 'Synced');
-  } catch (err) {
-    setBusy(btn, false);
-    flashButton(btn, false, 'Failed');
-    alert('Refresh failed: ' + err.message);
-  }
-});
+$('#refresh').addEventListener('click', () => runSync(() => api(BASE + '/refresh', { method: 'POST', body: '{}' })));
 
 // Resume Link after an OAuth bank redirect
 if (new URLSearchParams(location.search).has('oauth_state_id')) {

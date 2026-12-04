@@ -24,6 +24,29 @@
     padding: 7px 14px; border-radius: 8px; cursor: pointer; }
   button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
   button:disabled { opacity: .55; cursor: default; }
+  /* Button feedback: hover tint, physical press, focus ring, busy spinner, done/failed confirmation */
+  button, .btn-like { position: relative; -webkit-tap-highlight-color: transparent; user-select: none;
+    transition: background-color .15s, border-color .15s, color .15s, box-shadow .15s, transform .08s ease-out; }
+  button:hover:not(:disabled):not(.is-busy), .btn-like:hover { border-color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 10%, var(--panel)); }
+  button.primary:hover:not(:disabled):not(.is-busy) { background: color-mix(in srgb, var(--accent) 84%, #000);
+    border-color: color-mix(in srgb, var(--accent) 84%, #000); box-shadow: 0 3px 10px color-mix(in srgb, var(--accent) 35%, transparent); }
+  button:active:not(:disabled):not(.is-busy), .btn-like:active { transform: translateY(1px) scale(.96);
+    box-shadow: inset 0 2px 5px rgba(0,0,0,.22); }
+  button.primary:active:not(:disabled):not(.is-busy) { background: color-mix(in srgb, var(--accent) 72%, #000); }
+  button:focus-visible, .btn-like:focus-visible, input:focus-visible + .btn-like { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .is-busy { color: transparent !important; cursor: progress; pointer-events: none; }
+  .is-busy::after { content: ''; position: absolute; inset: 0; margin: auto; width: 15px; height: 15px; border-radius: 50%;
+    border: 2px solid color-mix(in srgb, var(--accent) 25%, transparent); border-top-color: var(--accent);
+    animation: btn-spin .7s linear infinite; }
+  .primary.is-busy::after { border-color: rgba(255,255,255,.35); border-top-color: #fff; }
+  .is-done { background: var(--good) !important; border-color: var(--good) !important; color: #fff !important; animation: btn-pop .25s ease-out; }
+  .is-error { background: var(--bad) !important; border-color: var(--bad) !important; color: #fff !important; animation: btn-shake .35s ease-in-out; }
+  @keyframes btn-spin { to { transform: rotate(360deg); } }
+  @keyframes btn-pop { 0% { transform: scale(.94); } 60% { transform: scale(1.04); } 100% { transform: scale(1); } }
+  @keyframes btn-shake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
+  .card:active { transform: scale(.995); }
+  @media (prefers-reduced-motion: reduce) { .is-busy::after { animation-duration: 1.5s; } .is-done, .is-error { animation: none; } }
   .muted { color: var(--muted); }
   .num { font-variant-numeric: tabular-nums; }
   .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 20px; }
@@ -242,6 +265,51 @@ function askLogin(rejected) {
   });
 }
 
+// ---------- button feedback ----------
+function setBusy(btn, on) {
+  if (!btn) return;
+  if (on) {
+    btn.style.minWidth = btn.offsetWidth + 'px';          // keep width steady while the label is hidden
+    btn.classList.remove('is-done', 'is-error');
+    btn.classList.add('is-busy');
+    btn.setAttribute('aria-busy', 'true');
+  } else {
+    btn.classList.remove('is-busy');
+    btn.removeAttribute('aria-busy');
+  }
+}
+function flashButton(btn, ok, text) {
+  if (!btn || !btn.isConnected) return;
+  if (btn.dataset.label === undefined) btn.dataset.label = btn.innerHTML;
+  btn.style.minWidth = btn.offsetWidth + 'px';
+  btn.classList.remove('is-busy', 'is-done', 'is-error');
+  void btn.offsetWidth;                                    // restart the pop/shake animation
+  btn.classList.add(ok ? 'is-done' : 'is-error');
+  btn.innerHTML = (ok ? '✓ ' : '! ') + esc(text);
+  clearTimeout(btn._flashTimer);
+  btn._flashTimer = setTimeout(() => {
+    btn.classList.remove('is-done', 'is-error');
+    btn.innerHTML = btn.dataset.label;
+    delete btn.dataset.label;
+    btn.style.minWidth = '';
+  }, 1600);
+}
+// Runs an async action with spinner -> ✓/! feedback. Pass done: null for actions with no visible result to confirm.
+async function runButton(btn, task, { done = 'Done', fail = 'Failed' } = {}) {
+  if (btn?.classList.contains('is-busy')) return;          // ignore double clicks while working
+  setBusy(btn, true);
+  try {
+    const result = await task();
+    setBusy(btn, false);
+    if (done) flashButton(btn, true, done); else if (btn) btn.style.minWidth = '';
+    return result;
+  } catch (e) {
+    setBusy(btn, false);
+    flashButton(btn, false, fail);
+    throw e;
+  }
+}
+
 async function api(path, opts = {}, attempt = 0) {
   const token = sessionStorage.getItem(AUTH_KEY);
   const res = await fetch(path, { ...opts, headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Basic ' + token } : {}) } });
@@ -324,7 +392,7 @@ function renderCards() {
 
 $('#cards').addEventListener('click', e => {
   const rc = e.target.closest('[data-reconnect]');
-  if (rc) { e.stopPropagation(); return openLink(rc.dataset.reconnect); }
+  if (rc) { e.stopPropagation(); return openLink(rc.dataset.reconnect, rc); }
   const card = e.target.closest('.card');
   if (card) location.hash = 'card/' + card.dataset.id;
 });
@@ -357,7 +425,6 @@ async function loadDetail(id) {
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;align-items:center">
         <button id="img-save" class="primary">Save</button>
         ${imageSrc(c) ? '<button id="img-clear">Use generated image</button>' : ''}
-        <span id="img-status" class="muted" style="font-size:13px"></span>
       </div>
     </div>`;
   $('#d-stats').innerHTML = `
@@ -397,15 +464,18 @@ function renderTx() {
 
 $('#search').addEventListener('input', () => detail && renderTx());
 // image_action: keep (name only) | url (set/replace link) | upload (store file) | clear (back to generated)
-async function saveCard(image_action, extra = {}) {
-  const status = $('#img-status');
+async function saveCard(image_action, extra = {}, btnId = 'img-save', doneText = 'Saved') {
+  const btn = $('#' + btnId);
+  if (btn?.classList.contains('is-busy')) return;
+  setBusy(btn, true);
   try {
-    if (status) status.textContent = image_action === 'upload' ? 'Uploading…' : 'Saving…';
     const display_name = $('#nm-input').value.trim();
     await api(BASE + '/card-image', { method: 'POST', body: JSON.stringify({ account_id: detail.card.account_id, display_name, image_action, ...extra }) });
-    await loadDetail(detail.card.account_id);
+    await loadDetail(detail.card.account_id);               // re-renders the form, so confirm on the new button
+    flashButton($('#' + btnId) || $('#img-save'), true, doneText);
   } catch (e) {
-    if (status) status.textContent = '';
+    setBusy(btn, false);
+    flashButton(btn, false, 'Failed');
     alert('Could not save: ' + e.message);
   }
 }
@@ -413,7 +483,7 @@ function saveFromForm() {
   const url = $('#img-url').value.trim();
   const urlChanged = url !== (detail.card.image_url || '');
   if (urlChanged && url) return saveCard('url', { image_url: url });
-  if (urlChanged && !url && !detail.card.image_data) return saveCard('clear');
+  if (urlChanged && !url && !detail.card.image_data) return saveCard('clear', {}, 'img-save', 'Saved');
   return saveCard('keep');
 }
 // Resize in the browser to card size (keeps transparency) so the stored image stays small.
@@ -444,14 +514,18 @@ async function imageFileToDataUrl(file) {
 }
 $('#d-art').addEventListener('click', e => {
   if (e.target.id === 'img-save') saveFromForm();
-  if (e.target.id === 'img-clear') saveCard('clear');
+  if (e.target.id === 'img-clear') saveCard('clear', {}, 'img-clear', 'Reset');
 });
 $('#d-art').addEventListener('change', async e => {
   if (e.target.id !== 'img-file' || !e.target.files.length) return;
+  const label = $('label[for="img-file"]');
   try {
+    setBusy(label, true);                                   // spinner while the browser resizes the file
     const image_data = await imageFileToDataUrl(e.target.files[0]);
-    await saveCard('upload', { image_data });
-  } catch (err) { alert(err.message); }
+    setBusy(label, false);
+    label.id = label.id || 'img-upload-label';
+    await saveCard('upload', { image_data }, 'img-save', 'Uploaded');
+  } catch (err) { setBusy(label, false); flashButton(label, false, 'Failed'); alert(err.message); }
   e.target.value = '';
 });
 $('#d-art').addEventListener('keydown', e => {
@@ -494,24 +568,34 @@ function startLink(token, receivedRedirectUri) {
 }
 const sessionMode = () => { try { return JSON.parse(localStorage.getItem('link') || '{}').mode; } catch { return null; } };
 
-async function openLink(itemId) {
+async function openLink(itemId, btn) {
   try {
-    const { link_token } = await api(BASE + '/link-token', { method: 'POST', body: JSON.stringify(itemId ? { item_id: itemId } : {}) });
-    localStorage.setItem('link', JSON.stringify({ token: link_token, mode: itemId ? 'update' : 'new' }));
-    startLink(link_token);
+    // spinner until Plaid's window opens; Plaid itself is the confirmation, so no ✓ here
+    await runButton(btn, async () => {
+      const { link_token } = await api(BASE + '/link-token', { method: 'POST', body: JSON.stringify(itemId ? { item_id: itemId } : {}) });
+      localStorage.setItem('link', JSON.stringify({ token: link_token, mode: itemId ? 'update' : 'new' }));
+      startLink(link_token);
+    }, { done: null });
   } catch (e) { alert('Could not start Plaid Link: ' + e.message); }
 }
-$('#link').addEventListener('click', () => openLink());
+$('#link').addEventListener('click', e => openLink(undefined, e.currentTarget));
 
 $('#refresh').addEventListener('click', async e => {
-  e.target.disabled = true; e.target.textContent = 'Syncing…';
+  const btn = e.currentTarget;
+  if (btn.classList.contains('is-busy')) return;
+  setBusy(btn, true);
   try {
     const results = await api(BASE + '/refresh', { method: 'POST', body: '{}' });
     const failed = (results.items || []).filter(r => !r.ok);
     if (failed.length) console.warn('Sync failures', failed);
-  } catch (err) { alert('Refresh failed: ' + err.message); }
-  e.target.disabled = false; e.target.textContent = 'Refresh';
-  route();
+    await route();
+    setBusy(btn, false);
+    flashButton(btn, !failed.length, failed.length ? `${failed.length} bank${failed.length > 1 ? 's' : ''} failed` : 'Synced');
+  } catch (err) {
+    setBusy(btn, false);
+    flashButton(btn, false, 'Failed');
+    alert('Refresh failed: ' + err.message);
+  }
 });
 
 // Resume Link after an OAuth bank redirect

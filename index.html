@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Credit Cards</title>
+<title>Finances</title>
 <script src="https://cdn.plaid.com/link/v2/stable/link-initialize.js"></script>
 <style>
   :root {
@@ -137,6 +137,63 @@
   .cats { display: flex; gap: 8px; flex-wrap: wrap; padding: 12px; border-bottom: 1px solid var(--line); }
   .cats .badge { font-size: 13px; }
   .foot { padding: 10px 12px; font-size: 13px; color: var(--muted); }
+  /* ---------- tabs, overview, bank + investment accounts ---------- */
+  .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin: -4px 0 20px; overflow-x: auto; }
+  .tabs a { padding: 10px 14px; color: var(--muted); text-decoration: none; font-weight: 550; border-bottom: 2px solid transparent;
+    margin-bottom: -1px; white-space: nowrap; transition: color .15s, border-color .15s; }
+  .tabs a:hover { color: var(--text); }
+  .tabs a[aria-current="page"] { color: var(--accent); border-bottom-color: var(--accent); }
+  .view-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
+  .view-head h2 { font-size: 18px; margin: 0; flex: 1; }
+  .view { display: none; }
+  .neg { color: var(--bad); }
+  .pos { color: var(--good); }
+  .acct { display: grid; align-items: center; gap: 18px; background: var(--panel); border: 1px solid var(--line); border-radius: 14px;
+    padding: 12px 18px 12px 12px; cursor: pointer; transition: border-color .15s, box-shadow .15s;
+    grid-template-columns: 52px minmax(170px, 1.6fr) minmax(140px, 1fr) minmax(150px, 1fr) 14px; }
+  .acct:hover, .acct:focus-visible { border-color: var(--accent); box-shadow: 0 6px 20px rgba(0,0,0,.08); outline: none; }
+  .acct > * { min-width: 0; }
+  .acct .name { font-weight: 600; line-height: 1.3; }
+  .acct .sub { font-size: 13px; color: var(--muted); margin-top: 2px; }
+  .acct .bal { font-size: 20px; font-weight: 650; }
+  .tile { width: 52px; height: 52px; border-radius: 12px; display: grid; place-items: center; color: #fff; font-weight: 700;
+    font-size: 17px; letter-spacing: .02em; box-shadow: inset 0 0 0 1px rgba(255,255,255,.14); flex: none; overflow: hidden; }
+  .tile img { width: 72%; height: 72%; object-fit: contain; background: #fff; border-radius: 8px; padding: 3px; }
+  .tile.big { width: 84px; height: 84px; border-radius: 18px; font-size: 26px; }
+  .group-title { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin: 18px 2px 8px; }
+  .chips { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+  .chip-btn { padding: 5px 12px; border-radius: 99px; font-size: 13px; }
+  .chip-btn[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .chart { padding: 14px 16px 10px; margin-bottom: 20px; }
+  .chart svg { width: 100%; height: 170px; display: block; overflow: visible; }
+  .chart .meta { display: flex; justify-content: space-between; font-size: 12.5px; color: var(--muted); margin-top: 6px; gap: 10px; flex-wrap: wrap; }
+  .breakdown { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-bottom: 20px; }
+  .breakdown a { display: block; text-decoration: none; color: inherit; }
+  .breakdown .stat { cursor: pointer; transition: border-color .15s, box-shadow .15s; }
+  .breakdown a:hover .stat { border-color: var(--accent); box-shadow: 0 6px 20px rgba(0,0,0,.08); }
+  .conn td { vertical-align: middle; }
+  .conn .actions { display: flex; gap: 6px; justify-content: flex-end; flex-wrap: wrap; }
+  .conn .actions button { padding: 4px 10px; font-size: 13px; }
+  .status-ok { color: var(--good); } .status-bad { color: var(--bad); } .status-wait { color: var(--warn); }
+  .panel-title { padding: 12px 14px; border-bottom: 1px solid var(--line); font-weight: 600; display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+  .panel + .panel, .panel + .group-title { margin-top: 16px; }
+  .ticker { font-weight: 650; }
+  .sec-name { font-size: 12.5px; color: var(--muted); max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .modal-wrap { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: grid; place-items: center; z-index: 9; padding: 16px; }
+  .modal { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 14px; padding: 20px;
+    width: min(460px, 100%); display: grid; gap: 12px; max-height: 90vh; overflow: auto; }
+  .modal h3 { margin: 0; font-size: 17px; }
+  .modal .choice { display: flex; align-items: center; gap: 12px; text-align: left; width: 100%; padding: 10px 12px; }
+  .modal .choice .tile { width: 36px; height: 36px; border-radius: 9px; font-size: 13px; }
+  .note { font-size: 13px; color: var(--muted); }
+  .note strong { color: var(--text); }
+  .scroll-x { overflow-x: auto; }
+  @media (max-width: 860px) {
+    .acct { grid-template-columns: 44px minmax(0, 1fr) auto; gap: 12px; padding: 10px 12px 10px 10px; }
+    .acct .c-extra, .acct .chev { display: none; }
+    .acct .bal { font-size: 17px; text-align: right; }
+    .tile { width: 44px; height: 44px; border-radius: 10px; font-size: 15px; }
+  }
   @media (max-width: 860px) {
     .card { grid-template-columns: 112px minmax(0, 1fr) auto; gap: 12px; padding: 10px 12px 10px 10px; }
     .card .inst { display: none; } .card .name { font-size: 14px; }
@@ -150,20 +207,67 @@
 </head>
 <body>
 <main>
-  <section id="list">
-    <header>
-      <h1>Credit Cards</h1>
-      <span id="synced" class="muted" style="font-size:13px"></span>
-      <button id="refresh">Refresh</button>
+  <header>
+    <h1>Finances</h1>
+    <span id="synced" class="muted" style="font-size:13px"></span>
+    <button id="refresh">Refresh</button>
+  </header>
+  <nav class="tabs" aria-label="Sections">
+    <a href="#overview" data-tab="overview">Overview</a>
+    <a href="#cards" data-tab="cards">Cards</a>
+    <a href="#cash" data-tab="cash">Cash</a>
+    <a href="#investments" data-tab="investments">Investments</a>
+  </nav>
+
+  <section id="v-overview" class="view">
+    <div class="stats" id="ov-stats"></div>
+    <div class="panel chart" id="ov-chart"></div>
+    <div class="breakdown" id="ov-breakdown"></div>
+    <div class="panel">
+      <div class="panel-title"><span>Connections</span><span class="muted" style="font-weight:400;font-size:13px" id="ov-conn-count"></span></div>
+      <div class="scroll-x"><table class="conn">
+        <thead><tr><th>Institution</th><th class="hide-sm">Type</th><th>Status</th><th class="hide-sm">Last synced</th><th></th></tr></thead>
+        <tbody id="ov-conn"></tbody>
+      </table></div>
+    </div>
+  </section>
+
+  <section id="list" class="view">
+    <div class="view-head">
+      <h2>Credit cards</h2>
       <button id="link" class="primary">+ Link card</button>
-    </header>
+    </div>
     <div class="stats" id="stats"></div>
     <div class="list" id="cards"></div>
   </section>
 
-  <section id="detail">
+  <section id="v-cash" class="view">
+    <div class="view-head">
+      <h2>Cash</h2>
+      <button id="link-cash" class="primary">+ Add bank account</button>
+    </div>
+    <div class="stats" id="cash-stats"></div>
+    <div class="list" id="cash-list"></div>
+  </section>
+
+  <section id="v-inv" class="view">
+    <div class="view-head">
+      <h2>Investments</h2>
+      <button id="link-inv" class="primary">+ Link investment account</button>
+    </div>
+    <div class="stats" id="inv-stats"></div>
+    <div class="chips" id="inv-filter">
+      <button class="chip-btn" data-f="all" aria-pressed="true">All</button>
+      <button class="chip-btn" data-f="retirement" aria-pressed="false">Retirement</button>
+      <button class="chip-btn" data-f="taxable" aria-pressed="false">Brokerage &amp; other</button>
+    </div>
+    <div class="list" id="inv-list"></div>
+    <div class="panel" id="inv-holdings-panel" style="margin-top:20px"></div>
+  </section>
+
+  <section id="detail" class="view">
     <div class="detail-head">
-      <button id="back">← All cards</button>
+      <button id="back">← Cards</button>
       <h2 id="d-title"></h2>
     </div>
     <div class="panel art-panel" id="d-art"></div>
@@ -184,6 +288,33 @@
         <tbody id="tx"></tbody>
       </table>
       <div class="foot" id="tx-foot"></div>
+    </div>
+  </section>
+
+  <section id="acct" class="view">
+    <div class="detail-head">
+      <button id="a-back">← Back</button>
+      <h2 id="a-title"></h2>
+    </div>
+    <div class="panel art-panel" id="a-head"></div>
+    <div class="stats" id="a-stats"></div>
+    <div class="panel" id="a-holdings"></div>
+    <div class="panel" id="a-activity">
+      <div class="toolbar">
+        <input id="a-search" type="search" placeholder="Search">
+        <select id="a-range">
+          <option value="30">Last 30 days</option>
+          <option value="90">Last 90 days</option>
+          <option value="365">Last 12 months</option>
+          <option value="730">Last 24 months</option>
+        </select>
+      </div>
+      <div class="cats" id="a-cats"></div>
+      <div class="scroll-x"><table>
+        <thead id="a-thead"></thead>
+        <tbody id="a-tx"></tbody>
+      </table></div>
+      <div class="foot" id="a-foot"></div>
     </div>
   </section>
 </main>
@@ -344,8 +475,6 @@ async function api(path, opts = {}, attempt = 0) {
 let cards = [];
 async function loadCards() {
   cards = (await api(BASE + '/cards')).map(normalizeCard);
-  const synced = cards.map(c => c.last_synced).filter(Boolean).sort().pop();
-  $('#synced').textContent = synced ? `Synced ${new Date(synced).toLocaleString()}` : '';
   renderStats();
   renderCards();
 }
@@ -409,7 +538,7 @@ function renderCards() {
 
 $('#cards').addEventListener('click', e => {
   const rc = e.target.closest('[data-reconnect]');
-  if (rc) { e.stopPropagation(); return openLink(rc.dataset.reconnect, rc); }
+  if (rc) { e.stopPropagation(); return openLink({ itemId: rc.dataset.reconnect }, rc); }
   const card = e.target.closest('.card');
   if (card) location.hash = 'card/' + card.dataset.id;
 });
@@ -565,35 +694,391 @@ $('#d-art').addEventListener('keydown', e => {
   if (['img-url', 'nm-input', 'limit-input'].includes(e.target.id) && e.key === 'Enter') saveFromForm();
 });
 $('#range').addEventListener('change', () => detail && loadDetail(detail.card.account_id));
-$('#back').addEventListener('click', () => { location.hash = ''; });
+$('#back').addEventListener('click', () => { location.hash = 'cards'; });
+
+// ---------- bank + investment accounts ----------
+let acctData = { accounts: [], holdings: [], history: [], items: [] };
+async function loadAccounts() {
+  acctData = await api(BASE + '/accounts');
+  setSynced();
+  return acctData;
+}
+function setSynced() {
+  const t = (acctData.items || []).map(i => i.last_synced).filter(Boolean).sort().pop();
+  $('#synced').textContent = t ? `Synced ${new Date(t).toLocaleString()}` : '';
+}
+const SUBTYPE_LABEL = { '401k': '401(k)', '403b': '403(b)', '403B': '403(b)', '457b': '457(b)', '401a': '401(a)', 'roth 401k': 'Roth 401(k)',
+  ira: 'IRA', roth: 'Roth IRA', 'sep ira': 'SEP IRA', 'simple ira': 'SIMPLE IRA', hsa: 'HSA', cd: 'CD', '529': '529 plan',
+  'money market': 'Money market', 'cash management': 'Cash management', brokerage: 'Brokerage', 'non-taxable brokerage account': 'Brokerage (tax-advantaged)',
+  'thrift savings plan': 'Thrift Savings Plan', 'profit sharing plan': 'Profit sharing plan', pension: 'Pension', checking: 'Checking', savings: 'Savings' };
+const subtypeLabel = s => SUBTYPE_LABEL[s] || (s ? titleCase(s) : '');
+const RETIREMENT_RE = /401|403|457|\bira\b|roth|sep|simple|sarsep|keogh|pension|retirement|thrift|profit sharing|rrsp|rrif|lira|lif\b|tfsa|sipp|kiwisaver/i;
+const isRetirement = a => RETIREMENT_RE.test(a.subtype || '');
+const acctName = a => (a.display_name || '').trim() || cleanIssuerName(a.official_name) || cleanIssuerName(a.name) || subtypeLabel(a.subtype) || 'Account';
+const signed = v => v == null ? '—' : (v < 0 ? '−' + money(-v) : money(v));
+const gainCls = v => v > 0 ? 'pos' : v < 0 ? 'neg' : '';
+const pctText = (num, den) => den ? (num / den * 100).toFixed(1) + '%' : '—';
+const initials = n => String(n || '?').replace(/[^A-Za-z0-9 ]/g, '').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase() || '?';
+function instTile(a, cls = '') {
+  const col = safeColor(a.institution_color) || fallbackColor(a.institution_name);
+  const logo = /^[A-Za-z0-9+/=]{20,}$/.test(a.institution_logo || '')
+    ? `<img src="data:image/png;base64,${a.institution_logo}" alt="">` : esc(initials(a.institution_name));
+  return `<div class="tile ${cls}" style="background:${col}" role="img" aria-label="${esc(a.institution_name || '')}">${logo}</div>`;
+}
+const acctAlert = a => a.error_code ? `<div class="alert"><span>Sync error: ${esc(a.error_code)}</span>
+  <button data-reconnect="${esc(a.item_id)}">Reconnect</button></div>` : '';
+const sum = (list, f) => list.reduce((s, x) => s + (f(x) || 0), 0);
+
+// ---------- overview ----------
+async function loadOverview() {
+  await Promise.all([loadAccounts(), loadCards()]);
+  renderOverview();
+}
+function renderOverview() {
+  const accts = acctData.accounts;
+  const cash = sum(accts.filter(a => a.type === 'depository'), a => a.current_balance);
+  const inv = sum(accts.filter(a => a.type === 'investment'), a => a.current_balance);
+  const other = sum(accts.filter(a => a.type === 'loan'), a => -a.current_balance);
+  const debt = sum(cards, c => c.current_balance);
+  const net = cash + inv + other - debt;
+  const h = acctData.history;
+  const prev = h.length > 1 ? h[Math.max(0, h.length - 31)] : null;
+  $('#ov-stats').innerHTML = `
+    <div class="stat"><div class="label">Net worth</div><div class="value num">${signed(net)}</div>
+      <div class="sub num">${prev ? `<span class="${gainCls(net - prev.net)}">${net - prev.net >= 0 ? '+' : ''}${signed(net - prev.net)}</span> since ${fmtDate(prev.date)}` : 'Cash + investments − cards'}</div></div>
+    <div class="stat"><div class="label">Cash</div><div class="value num">${money(cash)}</div>
+      <div class="sub">${accts.filter(a => a.type === 'depository').length} accounts</div></div>
+    <div class="stat"><div class="label">Investments</div><div class="value num">${money(inv)}</div>
+      <div class="sub">${accts.filter(a => a.type === 'investment').length} accounts</div></div>
+    <div class="stat"><div class="label">Card balances</div><div class="value num">${debt ? '−' + money(debt) : money(0)}</div>
+      <div class="sub">${cards.length} cards</div></div>`;
+  renderChart(h);
+  const link = (tab, label, value, sub) => `<a href="#${tab}"><div class="stat"><div class="label">${label}</div>
+    <div class="value num">${value}</div><div class="sub">${sub}</div></div></a>`;
+  const retire = sum(accts.filter(a => a.type === 'investment' && isRetirement(a)), a => a.current_balance);
+  $('#ov-breakdown').innerHTML =
+    link('cash', 'Cash accounts →', money(cash), 'Checking, savings, money market') +
+    link('investments', 'Investments →', money(inv), `Retirement ${money(retire)} · Other ${money(inv - retire)}`) +
+    link('cards', 'Credit cards →', debt ? '−' + money(debt) : money(0), cards.find(c => c.next_due_date && daysUntil(c.next_due_date) >= 0)
+      ? 'Next due ' + fmtDate(cards.filter(c => c.next_due_date && daysUntil(c.next_due_date) >= 0).map(c => c.next_due_date).sort()[0]) : 'No upcoming due dates');
+  renderConnections();
+}
+function renderChart(h) {
+  if (h.length < 2) {
+    $('#ov-chart').innerHTML = `<div class="cell-label">Net worth trend</div>
+      <p class="muted" style="margin:6px 0 4px;font-size:14px">The trend builds from today: each day the dashboard syncs, it records every balance.
+      Plaid doesn't provide past balances, so there's no history before the first sync.</p>`;
+    return;
+  }
+  const W = 600, H = 150, P = 4;
+  const vals = h.map(p => p.net);
+  let lo = Math.min(...vals), hi = Math.max(...vals);
+  if (hi === lo) { hi += 1; lo -= 1; }
+  const pad = (hi - lo) * 0.08; lo -= pad; hi += pad;
+  const x = i => P + i * (W - 2 * P) / (h.length - 1);
+  const y = v => P + (hi - v) * (H - 2 * P) / (hi - lo);
+  const line = h.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(p.net).toFixed(1)}`).join('');
+  const area = `${line}L${x(h.length - 1).toFixed(1)},${H}L${x(0).toFixed(1)},${H}Z`;
+  const first = h[0], last = h[h.length - 1], d = last.net - first.net;
+  $('#ov-chart').innerHTML = `<div class="cell-label">Net worth trend</div>
+    <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Net worth from ${fmtDate(first.date)} to ${fmtDate(last.date)}">
+      <defs><linearGradient id="nwfill" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="var(--accent)" stop-opacity=".22"/><stop offset="1" stop-color="var(--accent)" stop-opacity="0"/></linearGradient></defs>
+      <path d="${area}" fill="url(#nwfill)"/><path d="${line}" fill="none" stroke="var(--accent)" stroke-width="2" vector-effect="non-scaling-stroke"/>
+    </svg>
+    <div class="meta num"><span>${fmtDate(first.date)} · ${signed(first.net)}</span>
+      <span class="${gainCls(d)}">${d >= 0 ? '+' : ''}${signed(d)}</span><span>${fmtDate(last.date)} · ${signed(last.net)}</span></div>`;
+}
+const KIND_LABEL = { cards: 'Cards', cash: 'Bank', investments: 'Investments' };
+function renderConnections() {
+  const items = [...acctData.items].sort((a, b) => String(a.institution_name).localeCompare(String(b.institution_name)));
+  $('#ov-conn-count').textContent = `${items.length} of 10 included in Plaid's trial plan`;
+  $('#ov-conn').innerHTML = items.map(i => {
+    const kind = i.kind || 'cards';
+    const status = i.error_code ? `<span class="status-bad">${esc(i.error_code === 'ITEM_LOGIN_REQUIRED' ? 'Sign-in expired' : i.error_code)}</span>`
+      : i.last_synced ? '<span class="status-ok">OK</span>' : '<span class="status-wait">Waiting for first sync</span>';
+    return `<tr><td><strong>${esc(i.institution_name || 'Unknown')}</strong></td><td class="hide-sm muted">${KIND_LABEL[kind] || kind}</td>
+      <td>${status}</td><td class="hide-sm muted num">${i.last_synced ? new Date(i.last_synced).toLocaleString() : '—'}</td>
+      <td><div class="actions">${kind !== 'investments' ? `<button data-add-accounts="${esc(i.item_id)}" title="Share more accounts (e.g. checking or savings) from this bank">Add accounts</button>` : ''}
+        ${i.error_code ? `<button data-reconnect="${esc(i.item_id)}">Reconnect</button>` : ''}</div></td></tr>`;
+  }).join('') || '<tr><td colspan="5" class="muted">Nothing linked yet.</td></tr>';
+}
+$('#ov-conn').addEventListener('click', e => {
+  const add = e.target.closest('[data-add-accounts]');
+  if (add) return confirmAddAccounts(add.dataset.addAccounts, add);
+  const rc = e.target.closest('[data-reconnect]');
+  if (rc) return openLink({ itemId: rc.dataset.reconnect }, rc);
+});
+
+// ---------- cash ----------
+async function loadCash() { await loadAccounts(); renderCash(); }
+function acctRow(a, extra) {
+  return `<div class="acct" data-acct="${esc(a.account_id)}" tabindex="0" role="button">
+    ${instTile(a)}
+    <div><div class="name">${esc(acctName(a))}</div>
+      <div class="sub">${esc(a.institution_name || '')} · ${esc(subtypeLabel(a.subtype))}${a.mask ? ' ••' + esc(a.mask) : ''}</div>${acctAlert(a)}</div>
+    ${extra}
+    <span class="chev" aria-hidden="true">›</span></div>`;
+}
+function renderCash() {
+  const list = acctData.accounts.filter(a => a.type === 'depository' || a.type === 'loan');
+  const dep = list.filter(a => a.type === 'depository');
+  const total = sum(dep, a => a.current_balance);
+  const checking = sum(dep.filter(a => a.subtype === 'checking'), a => a.current_balance);
+  const inflow = sum(dep, a => a.in_30d), outflow = sum(dep, a => a.out_30d);
+  $('#cash-stats').innerHTML = `
+    <div class="stat"><div class="label">Total cash</div><div class="value num">${money(total)}</div><div class="sub">${dep.length} accounts</div></div>
+    <div class="stat"><div class="label">Checking</div><div class="value num">${money(checking)}</div><div class="sub">Savings &amp; other ${money(total - checking)}</div></div>
+    <div class="stat"><div class="label">Money in · 30 days</div><div class="value num pos">${money(inflow)}</div><div class="sub">Deposits and transfers in</div></div>
+    <div class="stat"><div class="label">Money out · 30 days</div><div class="value num">${money(outflow)}</div>
+      <div class="sub num">Net <span class="${gainCls(inflow - outflow)}">${signed(inflow - outflow)}</span></div></div>`;
+  if (!list.length) {
+    $('#cash-list').innerHTML = `<div class="empty"><p><strong>No bank accounts yet.</strong></p>
+      <p class="muted">Use <strong>+ Add bank account</strong>. For banks already linked for cards (Chase, Bank of America, Citi, U.S. Bank),
+      add checking and savings to that same connection; it doesn't use another of your 10 Plaid connections.</p></div>`;
+    return;
+  }
+  $('#cash-list').innerHTML = list.map(a => acctRow(a, `
+    <div><div class="cell-label hide-sm">Balance</div><div class="bal num">${signed(a.type === 'loan' ? -a.current_balance : a.current_balance)}</div>
+      <div class="mini muted num">${a.available_balance != null && a.type !== 'loan' ? 'Available ' + money(a.available_balance) : ''}</div></div>
+    <div class="c-extra"><div class="cell-label">30 days</div>
+      <div class="mini num"><span class="pos">In ${money(a.in_30d)}</span> · Out ${money(a.out_30d)}</div></div>`)).join('');
+}
+
+// ---------- investments ----------
+let invFilter = 'all';
+async function loadInvestments() { await loadAccounts(); renderInvestments(); }
+function renderInvestments() {
+  const all = acctData.accounts.filter(a => a.type === 'investment');
+  const total = sum(all, a => a.current_balance);
+  const retire = sum(all.filter(isRetirement), a => a.current_balance);
+  const known = acctData.holdings.filter(h => h.cost_known && !h.is_cash_equivalent && h.value != null);
+  const gain = sum(known, h => h.value - h.cost_basis), basis = sum(known, h => h.cost_basis);
+  $('#inv-stats').innerHTML = `
+    <div class="stat"><div class="label">Total value</div><div class="value num">${money(total)}</div><div class="sub">${all.length} accounts</div></div>
+    <div class="stat"><div class="label">Retirement</div><div class="value num">${money(retire)}</div><div class="sub">${pctText(retire, total)} of total</div></div>
+    <div class="stat"><div class="label">Brokerage &amp; other</div><div class="value num">${money(total - retire)}</div><div class="sub">${pctText(total - retire, total)} of total</div></div>
+    <div class="stat"><div class="label">Unrealized gain</div><div class="value num ${gainCls(gain)}">${known.length ? signed(gain) : '—'}</div>
+      <div class="sub">${known.length ? pctText(gain, basis) + ' on positions with cost basis' : 'No cost basis reported'}</div></div>`;
+  document.querySelectorAll('#inv-filter .chip-btn').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.f === invFilter)));
+  const list = all.filter(a => invFilter === 'all' || (invFilter === 'retirement') === isRetirement(a));
+  if (!all.length) {
+    $('#inv-list').innerHTML = `<div class="empty"><p><strong>No investment accounts yet.</strong></p>
+      <p class="muted">Use <strong>+ Link investment account</strong> for Fidelity, Vanguard and other brokerages or 401(k) providers.
+      Each login is one Plaid connection.</p></div>`;
+  } else {
+    $('#inv-list').innerHTML = list.map(a => acctRow(a, `
+      <div><div class="cell-label hide-sm">Value</div><div class="bal num">${money(a.current_balance)}</div>
+        <div class="mini muted">${isRetirement(a) ? 'Retirement' : 'Taxable / other'}</div></div>
+      <div class="c-extra"><div class="cell-label">Share of investments</div><div class="num" style="font-weight:600">${pctText(a.current_balance || 0, total)}</div></div>`)).join('')
+      || '<div class="empty muted">No accounts in this group.</div>';
+  }
+  const hs = acctData.holdings;
+  const hv = sum(hs, h => h.value);
+  $('#inv-holdings-panel').style.display = hs.length ? '' : 'none';
+  $('#inv-holdings-panel').innerHTML = `<div class="panel-title"><span>All holdings</span><span class="muted num" style="font-weight:400;font-size:13px">${hs.length} positions · ${money(hv)}</span></div>
+    <div class="scroll-x">${holdingsTable(hs.map(h => ({ ...h, institution_value: h.value, institution_price: h.price, cost_known: h.cost_known })), hv, true)}</div>`;
+}
+function holdingsTable(rows, total, multi) {
+  return `<table><thead><tr><th>Holding</th><th class="amt hide-sm">Shares</th><th class="amt hide-sm">Price</th><th class="amt">Value</th>
+    <th class="amt hide-sm">Weight</th><th class="amt">Gain</th></tr></thead><tbody>${rows.map(h => {
+      const hasBasis = multi ? h.cost_known && h.cost_basis != null : h.cost_basis != null;
+      const g = hasBasis && !h.is_cash_equivalent ? h.institution_value - h.cost_basis : null;
+      const label = h.ticker_symbol || (h.is_cash_equivalent ? 'Cash' : '');
+      return `<tr><td>${label ? `<div class="ticker">${esc(label)}</div><div class="sec-name">${esc(h.name || '')}</div>`
+          : `<div class="ticker" style="font-weight:600">${esc(h.name || 'Unknown security')}</div>`}</td>
+        <td class="amt num hide-sm">${h.quantity == null ? '—' : Number(h.quantity).toLocaleString('en-US', { maximumFractionDigits: 4 })}</td>
+        <td class="amt num hide-sm">${money(h.institution_price)}</td><td class="amt num">${money(h.institution_value)}</td>
+        <td class="amt num hide-sm">${pctText(h.institution_value || 0, total)}</td>
+        <td class="amt num ${gainCls(g)}">${g == null ? '—' : signed(g)}${g != null && h.cost_basis ? `<div class="mini">${pctText(g, h.cost_basis)}</div>` : ''}</td></tr>`;
+    }).join('') || '<tr><td colspan="6" class="muted">No holdings reported</td></tr>'}</tbody></table>`;
+}
+$('#inv-filter').addEventListener('click', e => {
+  const b = e.target.closest('[data-f]');
+  if (b) { invFilter = b.dataset.f; renderInvestments(); }
+});
+for (const id of ['#cash-list', '#inv-list']) {
+  $(id).addEventListener('click', e => {
+    const rc = e.target.closest('[data-reconnect]');
+    if (rc) { e.stopPropagation(); return openLink({ itemId: rc.dataset.reconnect }, rc); }
+    const row = e.target.closest('.acct');
+    if (row) location.hash = 'account/' + row.dataset.acct;
+  });
+  $(id).addEventListener('keydown', e => {
+    const row = e.target.closest('.acct');
+    if (row && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); location.hash = 'account/' + row.dataset.acct; }
+  });
+}
+
+// ---------- one bank or investment account ----------
+let acctDetail = null;
+async function loadAccountDetail(id, keepRange) {
+  if (!keepRange) $('#a-range').value = '90';
+  acctDetail = await api(`${BASE}/account?id=${encodeURIComponent(id)}&days=${$('#a-range').value}`);
+  if (acctDetail.error) throw new Error(acctDetail.error);
+  const a = acctDetail.account;
+  const isInv = a.type === 'investment';
+  setActiveTab(isInv ? 'investments' : 'cash');
+  $('#a-back').textContent = isInv ? '← Investments' : '← Cash';
+  $('#a-title').innerHTML = `${esc(a.institution_name || '')} · ${esc(acctName(a))}${a.mask ? ' ••' + esc(a.mask) : ''}`;
+  $('#a-head').innerHTML = `${instTile(a, 'big')}
+    <div class="art-form">
+      <label class="cell-label" for="a-name">Account name</label>
+      <p class="muted" style="font-size:13px;margin:2px 0 6px">Plaid reports this ${esc(subtypeLabel(a.subtype).toLowerCase() || 'account')} as “${esc(cleanIssuerName(a.official_name) || cleanIssuerName(a.name) || 'unnamed')}”. Set the name you want to see.</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <input id="a-name" maxlength="80" placeholder="${esc(cleanIssuerName(a.official_name) || cleanIssuerName(a.name) || '')}" value="${esc(a.display_name || '')}" style="flex:1;min-width:200px">
+        <button id="a-save" class="primary">Save</button>
+      </div>${acctAlert(a)}
+    </div>`;
+  if (isInv) renderInvDetail(); else renderCashDetail();
+}
+function renderCashDetail() {
+  const a = acctDetail.account;
+  $('#a-holdings').style.display = 'none';
+  $('#a-stats').innerHTML = `
+    <div class="stat"><div class="label">Current balance</div><div class="value num">${signed(a.current_balance)}</div><div class="sub">${esc(subtypeLabel(a.subtype))}</div></div>
+    <div class="stat"><div class="label">Available</div><div class="value num">${money(a.available_balance)}</div><div class="sub">After pending activity</div></div>
+    <div class="stat"><div class="label">Money in · 30 days</div><div class="value num pos">${money(a.in_30d)}</div><div class="sub">Deposits and transfers in</div></div>
+    <div class="stat"><div class="label">Money out · 30 days</div><div class="value num">${money(a.out_30d)}</div>
+      <div class="sub num">Net <span class="${gainCls((a.in_30d || 0) - (a.out_30d || 0))}">${signed((a.in_30d || 0) - (a.out_30d || 0))}</span></div></div>`;
+  $('#a-search').placeholder = 'Search description or category';
+  $('#a-thead').innerHTML = '<tr><th>Date</th><th>Description</th><th class="hide-sm">Category</th><th class="amt">Amount</th></tr>';
+  renderAcctTx();
+}
+function renderAcctTx() {
+  const a = acctDetail.account;
+  if (a.type === 'investment') return renderInvActivity();
+  const term = $('#a-search').value.trim().toLowerCase();
+  const rows = acctDetail.transactions.filter(t => !term ||
+    [t.merchant_name, t.name, titleCase(t.category)].some(v => v && v.toLowerCase().includes(term)));
+  const byCat = {};
+  for (const t of rows) if (t.amount > 0) byCat[t.category] = (byCat[t.category] || 0) + t.amount;
+  $('#a-cats').innerHTML = Object.entries(byCat).sort((x, y) => y[1] - x[1]).slice(0, 6)
+    .map(([k, v]) => `<span class="badge">${esc(titleCase(k === 'null' ? null : k))} <span class="num">${money(v)}</span></span>`).join('')
+    || '<span class="muted" style="font-size:13px">No money out in this range</span>';
+  // Plaid sign: positive = money out, negative = money in. Shown from the account's point of view.
+  $('#a-tx').innerHTML = rows.map(t => `<tr>
+      <td class="num">${fmtDate(t.date)}</td>
+      <td>${esc(t.merchant_name || t.name)}${t.pending ? '<span class="pending">PENDING</span>' : ''}</td>
+      <td class="hide-sm muted">${esc(titleCase(t.category))}</td>
+      <td class="amt num ${t.amount < 0 ? 'credit' : ''}">${t.amount < 0 ? '+' + money(-t.amount) : '−' + money(t.amount)}</td>
+    </tr>`).join('') || '<tr><td colspan="4" class="muted">No transactions in this range</td></tr>';
+  const out = rows.filter(t => t.amount > 0).reduce((s, t) => s + t.amount, 0);
+  const inn = rows.filter(t => t.amount < 0).reduce((s, t) => s - t.amount, 0);
+  $('#a-foot').innerHTML = `${rows.length} transactions · Money in <span class="num credit">${money(inn)}</span> · Money out <span class="num">${money(out)}</span>`;
+}
+function renderInvDetail() {
+  const a = acctDetail.account;
+  const hs = acctDetail.holdings;
+  const value = a.current_balance ?? sum(hs, h => h.institution_value);
+  const known = hs.filter(h => h.cost_basis != null && !h.is_cash_equivalent);
+  const basis = sum(known, h => h.cost_basis), gain = sum(known, h => h.institution_value - h.cost_basis);
+  const yearAgo = new Date(Date.now() - 365 * 86400000).toISOString().slice(0, 10);
+  const divs = acctDetail.investment_transactions.filter(t => t.date >= yearAgo && /dividend|interest/i.test(t.subtype || ''));
+  const divTotal = -sum(divs, t => t.amount);
+  $('#a-stats').innerHTML = `
+    <div class="stat"><div class="label">Value</div><div class="value num">${money(value)}</div><div class="sub">${esc(subtypeLabel(a.subtype))}${isRetirement(a) ? ' · Retirement' : ''}</div></div>
+    <div class="stat"><div class="label">Cost basis</div><div class="value num">${known.length ? money(basis) : '—'}</div><div class="sub">${known.length} of ${hs.length} positions reported</div></div>
+    <div class="stat"><div class="label">Unrealized gain</div><div class="value num ${gainCls(gain)}">${known.length ? signed(gain) : '—'}</div><div class="sub">${known.length ? pctText(gain, basis) : 'No cost basis reported'}</div></div>
+    <div class="stat"><div class="label">Dividends &amp; interest</div><div class="value num">${$('#a-range').value >= 365 ? money(divTotal) : '—'}</div>
+      <div class="sub">${$('#a-range').value >= 365 ? 'Last 12 months' : 'Choose 12 or 24 months below'}</div></div>`;
+  $('#a-holdings').style.display = '';
+  $('#a-holdings').innerHTML = `<div class="panel-title"><span>Holdings</span><span class="muted num" style="font-weight:400;font-size:13px">${hs.length} positions</span></div>
+    <div class="scroll-x">${holdingsTable(hs, sum(hs, h => h.institution_value), false)}</div>`;
+  $('#a-search').placeholder = 'Search ticker, name or type';
+  $('#a-thead').innerHTML = '<tr><th>Date</th><th>Activity</th><th class="hide-sm">Security</th><th class="amt hide-sm">Shares</th><th class="amt">Cash</th></tr>';
+  renderInvActivity();
+}
+function renderInvActivity() {
+  const term = $('#a-search').value.trim().toLowerCase();
+  const rows = acctDetail.investment_transactions.filter(t => !term ||
+    [t.ticker_symbol, t.security_name, t.name, t.type, t.subtype].some(v => v && String(v).toLowerCase().includes(term)));
+  const byType = {};
+  for (const t of rows) { const k = titleCase(t.subtype || t.type); byType[k] = (byType[k] || 0) + 1; }
+  $('#a-cats').innerHTML = Object.entries(byType).sort((x, y) => y[1] - x[1]).slice(0, 8)
+    .map(([k, n]) => `<span class="badge">${esc(k)} <span class="num">${n}</span></span>`).join('')
+    || '<span class="muted" style="font-size:13px">No activity in this range</span>';
+  // Plaid sign: positive amount = cash leaves the account (a buy); shown here as cash into the account.
+  $('#a-tx').innerHTML = rows.map(t => {
+    const cash = t.amount == null ? null : -t.amount;
+    return `<tr><td class="num">${fmtDate(t.date)}</td>
+      <td>${esc(titleCase(t.subtype || t.type))}<div class="sec-name">${esc(t.name || '')}</div></td>
+      <td class="hide-sm"><span class="ticker">${esc(t.ticker_symbol || '')}</span> <span class="sec-name" style="display:inline">${esc(t.security_name || '')}</span></td>
+      <td class="amt num hide-sm">${t.quantity ? Number(t.quantity).toLocaleString('en-US', { maximumFractionDigits: 4 }) : ''}</td>
+      <td class="amt num ${cash > 0 ? 'credit' : ''}">${cash == null ? '—' : (cash > 0 ? '+' : '') + signed(cash)}</td></tr>`;
+  }).join('') || '<tr><td colspan="5" class="muted">No activity in this range</td></tr>';
+  const divs = rows.filter(t => /dividend|interest/i.test(t.subtype || ''));
+  $('#a-foot').innerHTML = `${rows.length} transactions · Dividends &amp; interest <span class="num credit">${money(-sum(divs, t => t.amount))}</span>`;
+}
+$('#a-search').addEventListener('input', () => acctDetail && renderAcctTx());
+$('#a-range').addEventListener('change', () => acctDetail && loadAccountDetail(acctDetail.account.account_id, true).catch(e => alert('Load failed: ' + e.message)));
+$('#a-back').addEventListener('click', () => { location.hash = acctDetail?.account?.type === 'investment' ? 'investments' : 'cash'; });
+async function saveAccountName() {
+  const btn = $('#a-save');
+  try {
+    await runButton(btn, () => api(BASE + '/card-image', { method: 'POST', body: JSON.stringify({
+      account_id: acctDetail.account.account_id, target: 'account', display_name: $('#a-name').value.trim() }) }), { done: 'Saved' });
+    acctDetail.account.display_name = $('#a-name').value.trim();
+    const a = acctDetail.account;
+    $('#a-title').innerHTML = `${esc(a.institution_name || '')} · ${esc(acctName(a))}${a.mask ? ' ••' + esc(a.mask) : ''}`;
+  } catch (e) { alert('Could not save: ' + e.message); }
+}
+$('#a-head').addEventListener('click', e => {
+  if (e.target.id === 'a-save') saveAccountName();
+  const rc = e.target.closest('[data-reconnect]');
+  if (rc) openLink({ itemId: rc.dataset.reconnect }, rc);
+});
+$('#a-head').addEventListener('keydown', e => { if (e.target.id === 'a-name' && e.key === 'Enter') saveAccountName(); });
 
 // ---------- routing ----------
+const TABS = ['overview', 'cards', 'cash', 'investments'];
+const VIEW_SECTION = { overview: '#v-overview', cards: '#list', cash: '#v-cash', investments: '#v-inv', card: '#detail', account: '#acct' };
+function parseHash() {
+  const h = location.hash.slice(1);
+  let m;
+  if ((m = h.match(/^card\/(.+)$/))) return { view: 'card', id: decodeURIComponent(m[1]) };
+  if ((m = h.match(/^account\/(.+)$/))) return { view: 'account', id: decodeURIComponent(m[1]) };
+  return { view: TABS.includes(h) ? h : 'overview' };
+}
+function setActiveTab(tab) {
+  document.querySelectorAll('.tabs a').forEach(a => {
+    if (a.dataset.tab === tab) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+  });
+}
+async function renderView(r, { scroll = false } = {}) {
+  if (r.view === 'overview') await loadOverview();
+  else if (r.view === 'cards') { await loadCards(); if (!acctData.items.length) await loadAccounts(); else setSynced(); }
+  else if (r.view === 'cash') await loadCash();
+  else if (r.view === 'investments') await loadInvestments();
+  else if (r.view === 'card') { $('#search').value = ''; await loadDetail(r.id); }
+  else if (r.view === 'account') { $('#a-search').value = ''; await loadAccountDetail(r.id); }
+  if (scroll) window.scrollTo(0, 0);
+}
 async function route() {
-  const m = location.hash.match(/^#card\/(.+)$/);
-  $('#list').style.display = m ? 'none' : '';
-  $('#detail').style.display = m ? 'block' : 'none';
-  try {
-    if (m) { $('#search').value = ''; await loadDetail(decodeURIComponent(m[1])); window.scrollTo(0, 0); }
-    else await loadCards();
-  } catch (e) { alert('Load failed: ' + e.message); }
+  const r = parseHash();
+  for (const [v, sel] of Object.entries(VIEW_SECTION)) $(sel).style.display = v === r.view ? 'block' : 'none';
+  setActiveTab(r.view === 'card' ? 'cards' : r.view === 'account' ? null : r.view);
+  try { await renderView(r, { scroll: r.view === 'card' || r.view === 'account' }); }
+  catch (e) { alert('Load failed: ' + e.message); }
 }
 window.addEventListener('hashchange', route);
 
 // ---------- background sync ----------
 // n8n replies as soon as a sync starts (a full sync with several banks can take minutes, longer than an
-// HTTP request may stay open). The page polls the card list until every bank has a newer last_attempt.
+// HTTP request may stay open). The page polls until every connection has a newer last_attempt.
 async function waitForSync(startedAt, { itemId = null, timeoutMs = 6 * 60 * 1000 } = {}) {
   const t0 = Date.now();
   const start = Date.parse(startedAt) || (Date.now() - 5000);
   while (Date.now() - t0 < timeoutMs) {
     await new Promise(r => setTimeout(r, 4000));
-    const list = (await api(BASE + '/cards')).map(normalizeCard);
-    if (!location.hash) { cards = list; renderStats(); renderCards(); }   // new cards appear as they land
+    await loadAccounts();
+    const r = parseHash();
+    if (TABS.includes(r.view)) await renderView(r).catch(() => {});   // new accounts appear as they land
     $('#synced').textContent = `Syncing… ${Math.round((Date.now() - t0) / 1000)}s`;
-    const banks = new Map(list.map(c => [c.item_id, c]));
-    const pending = [...banks.values()].filter(c => !(Date.parse(c.last_attempt || 0) >= start));
-    if ((!itemId || banks.has(itemId)) && !pending.length) {
-      return { failed: [...banks.values()].filter(c => c.error_code) };
+    const items = acctData.items;
+    const pending = items.filter(i => !(Date.parse(i.last_attempt || 0) >= start));
+    if ((!itemId || items.some(i => i.item_id === itemId)) && !pending.length) {
+      setSynced();
+      return { failed: items.filter(i => i.error_code) };
     }
   }
   const e = new Error('Sync is still running'); e.timeout = true; throw e;
@@ -608,7 +1093,7 @@ async function runSync(startRequest, opts = {}) {
     const { failed } = await waitForSync(res.started_at, { itemId: res.item_id, ...opts });
     await route();
     setBusy(btn, false);
-    flashButton(btn, !failed.length, failed.length ? `${failed.length} bank${failed.length > 1 ? 's' : ''} need attention` : 'Synced');
+    flashButton(btn, !failed.length, failed.length ? `${failed.length} connection${failed.length > 1 ? 's' : ''} need attention` : 'Synced');
   } catch (err) {
     setBusy(btn, false);
     await route().catch(() => {});
@@ -623,30 +1108,69 @@ function startLink(token, receivedRedirectUri) {
     token,
     ...(receivedRedirectUri ? { receivedRedirectUri } : {}),
     onSuccess: async (public_token, meta) => {
-      const mode = sessionMode();
+      let saved = {};
+      try { saved = JSON.parse(localStorage.getItem('link') || '{}'); } catch {}
       localStorage.removeItem('link');
-      history.replaceState(null, '', location.pathname);
-      await runSync(() => mode === 'update'
+      history.replaceState(null, '', location.pathname + (saved.returnHash || ''));
+      await runSync(() => saved.mode === 'update'
         ? api(BASE + '/refresh', { method: 'POST', body: '{}' })
-        : api(BASE + '/exchange', { method: 'POST', body: JSON.stringify({ public_token, institution_name: meta.institution?.name }) }));
+        : api(BASE + '/exchange', { method: 'POST', body: JSON.stringify({ public_token, institution_name: meta.institution?.name, kind: saved.kind }) }));
     },
     onExit: () => { localStorage.removeItem('link'); },
   });
   handler.open();
 }
-const sessionMode = () => { try { return JSON.parse(localStorage.getItem('link') || '{}').mode; } catch { return null; } };
-
-async function openLink(itemId, btn) {
+// kind: cards | cash | investments for a new connection. itemId: update mode (re-auth, or addAccounts to share more accounts).
+async function openLink({ itemId, kind, addAccounts } = {}, btn) {
   try {
     // spinner until Plaid's window opens; Plaid itself is the confirmation, so no ✓ here
     await runButton(btn, async () => {
-      const { link_token } = await api(BASE + '/link-token', { method: 'POST', body: JSON.stringify(itemId ? { item_id: itemId } : {}) });
-      localStorage.setItem('link', JSON.stringify({ token: link_token, mode: itemId ? 'update' : 'new' }));
+      const body = itemId ? { item_id: itemId, ...(addAccounts ? { add_accounts: true } : {}) } : { kind: kind || 'cards' };
+      const { link_token } = await api(BASE + '/link-token', { method: 'POST', body: JSON.stringify(body) });
+      localStorage.setItem('link', JSON.stringify({ token: link_token, mode: itemId ? 'update' : 'new', kind: kind || 'cards', returnHash: location.hash }));
       startLink(link_token);
     }, { done: null });
   } catch (e) { alert('Could not start Plaid Link: ' + e.message); }
 }
-$('#link').addEventListener('click', e => openLink(undefined, e.currentTarget));
+function modal(html) {
+  const wrap = document.createElement('div');
+  wrap.className = 'modal-wrap';
+  wrap.innerHTML = `<div class="modal" role="dialog" aria-modal="true">${html}</div>`;
+  wrap.addEventListener('click', e => { if (e.target === wrap || e.target.closest('[data-close]')) wrap.remove(); });
+  document.addEventListener('keydown', function esc_(e) { if (e.key === 'Escape') { wrap.remove(); document.removeEventListener('keydown', esc_); } });
+  document.body.appendChild(wrap);
+  return wrap;
+}
+const ADD_ACCOUNTS_NOTE = `In the bank's window, <strong>keep your credit cards checked</strong> and also check the accounts you want to add.
+  Any account left unchecked stops syncing.`;
+function confirmAddAccounts(itemId, btn) {
+  const it = acctData.items.find(i => i.item_id === itemId);
+  const w = modal(`<h3>Add accounts from ${esc(it?.institution_name || 'this bank')}</h3>
+    <p class="note" style="margin:0">${ADD_ACCOUNTS_NOTE}</p>
+    <div style="display:flex;gap:8px;justify-content:flex-end"><button data-close>Cancel</button><button class="primary" id="m-go">Continue</button></div>`);
+  w.querySelector('#m-go').addEventListener('click', e => { w.remove(); openLink({ itemId, addAccounts: true }, btn); });
+}
+async function chooseBank(btn) {
+  if (!acctData.items.length) await loadAccounts().catch(() => {});
+  const banks = acctData.items.filter(i => (i.kind || 'cards') !== 'investments')
+    .sort((a, b) => String(a.institution_name).localeCompare(String(b.institution_name)));
+  const w = modal(`<h3>Add a bank account</h3>
+    ${banks.length ? `<p class="note" style="margin:0">Already linked for cards? Add checking and savings to that connection. It doesn't use another of your 10 Plaid connections.</p>
+      ${banks.map(b => `<button class="choice" data-item="${esc(b.item_id)}">${instTile(b)}<span><strong>${esc(b.institution_name || 'Bank')}</strong><br>
+        <span class="note">Add accounts to this connection</span></span></button>`).join('')}` : ''}
+    <button class="choice" data-new="1"><div class="tile" style="background:var(--accent)">+</div><span><strong>A different bank</strong><br>
+      <span class="note">New connection for checking, savings or money market</span></span></button>
+    <p class="note" style="margin:0">${ADD_ACCOUNTS_NOTE}</p>
+    <div style="display:flex;justify-content:flex-end"><button data-close>Cancel</button></div>`);
+  w.addEventListener('click', e => {
+    const pick = e.target.closest('[data-item]');
+    if (pick) { w.remove(); openLink({ itemId: pick.dataset.item, addAccounts: true }, btn); }
+    if (e.target.closest('[data-new]')) { w.remove(); openLink({ kind: 'cash' }, btn); }
+  });
+}
+$('#link').addEventListener('click', e => openLink({ kind: 'cards' }, e.currentTarget));
+$('#link-cash').addEventListener('click', e => chooseBank(e.currentTarget));
+$('#link-inv').addEventListener('click', e => openLink({ kind: 'investments' }, e.currentTarget));
 
 $('#refresh').addEventListener('click', () => runSync(() => api(BASE + '/refresh', { method: 'POST', body: '{}' })));
 

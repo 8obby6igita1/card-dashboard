@@ -54,6 +54,11 @@
     background: #1f2a44; box-shadow: 0 8px 18px rgba(0,0,0,.22), inset 0 0 0 1px rgba(255,255,255,.14); flex: none; }
   .art.big { width: 280px; border-radius: 16px; }
   .art .photo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  /* Custom image: show only the user's picture. The generated card underneath stays hidden and only
+     reappears if the image fails to load (onerror removes .custom). */
+  .art.custom { background: none !important; box-shadow: none; border-radius: 0; overflow: visible; }
+  .art.custom > :not(.photo) { display: none; }
+  .art.custom .photo { object-fit: contain; filter: drop-shadow(0 6px 10px rgba(0,0,0,.28)); }
   .art .sheen { position: absolute; inset: 0; pointer-events: none;
     background: linear-gradient(115deg, rgba(255,255,255,.30) 0%, rgba(255,255,255,0) 36%),
                 radial-gradient(140% 100% at 100% 100%, rgba(0,0,0,.38), transparent 62%); }
@@ -190,16 +195,16 @@ function cardArt(c, cls = '') {
   const col = safeColor(c.institution_color) || fallbackColor(c.institution_name);
   const bg = `background:linear-gradient(135deg, ${col} 0%, color-mix(in srgb, ${col} 52%, #000) 100%)`;
   const label = esc(displayName(c));
-  if (c.image_url && /^https:\/\//i.test(c.image_url)) {
-    return `<div class="art ${cls}" style="${bg}"><img class="photo" src="${esc(c.image_url)}" alt="${label}"
-      referrerpolicy="no-referrer" loading="lazy" onerror="this.remove()"><span class="sheen" style="opacity:.35"></span></div>`;
-  }
+  const custom = c.image_url && /^https:\/\//i.test(c.image_url)
+    ? `<img class="photo" src="${esc(c.image_url)}" alt="${label}" referrerpolicy="no-referrer" loading="lazy"
+        onerror="this.closest('.art').classList.remove('custom'); this.remove()">`
+    : '';
   const logo = /^[A-Za-z0-9+/=]{20,}$/.test(c.institution_logo || '')
     ? `<span class="logo-wrap"><img class="logo" src="data:image/png;base64,${c.institution_logo}" alt="${esc(c.institution_name || '')}"></span>`
     : `<span class="issuer">${esc(c.institution_name || '')}</span>`;
   const wave = `<svg class="wave" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
     <path d="M8 6.5a8 8 0 0 1 0 11"/><path d="M12 4a11.5 11.5 0 0 1 0 16"/><path d="M4.5 9a4.5 4.5 0 0 1 0 6"/></svg>`;
-  return `<div class="art ${cls}" style="${bg}" role="img" aria-label="${label}">${logo}<span class="chip"></span>${wave}
+  return `<div class="art ${cls}${custom ? ' custom' : ''}" style="${bg}" role="img" aria-label="${label}">${custom}${logo}<span class="chip"></span>${wave}
     <span class="pan">•••• ${esc(c.mask || '')}</span><span class="label">${label}</span><span class="sheen"></span></div>`;
 }
 const cardLabel = c => `${esc(displayName(c))}${c.mask ? ` ••${esc(c.mask)}` : ''}`;

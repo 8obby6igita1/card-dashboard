@@ -238,6 +238,32 @@
   .badge.warn { background: color-mix(in srgb, var(--warn) 18%, transparent); color: var(--warn); }
   .upcoming td { vertical-align: middle; }
   .upcoming .sum td { font-weight: 650; border-top: 2px solid var(--line); }
+  /* recurring */
+  .rec-table td { vertical-align: middle; }
+  .rec-table tr.rec-row { cursor: pointer; }
+  .rec-table tr.rec-row:hover td { background: color-mix(in srgb, var(--accent) 5%, transparent); }
+  .rec-merchant { font-weight: 600; }
+  .rec-sub { font-size: 12.5px; color: var(--muted); margin-top: 1px; }
+  .rec-hide { border: 0; background: none; color: var(--muted); padding: 2px 8px; font-size: 16px; line-height: 1; }
+  .rec-hide:hover { color: var(--bad) !important; background: color-mix(in srgb, var(--bad) 10%, transparent) !important; }
+  .rec-detail td { background: color-mix(in srgb, var(--accent) 3%, transparent); }
+  .spark { display: flex; align-items: flex-end; gap: 3px; height: 44px; margin: 4px 0 2px; }
+  .spark span { width: 14px; background: color-mix(in srgb, var(--accent) 55%, transparent); border-radius: 3px 3px 0 0; min-height: 3px; }
+  .spark span.last { background: var(--accent); }
+  .badge.up { background: color-mix(in srgb, var(--bad) 14%, transparent); color: var(--bad); }
+  .badge.down { background: color-mix(in srgb, var(--good) 14%, transparent); color: var(--good); }
+  .rec-section td { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); background: var(--bg); font-weight: 600; }
+  /* alerts dialog */
+  .modal.wide { width: min(560px, 100%); }
+  .opt { display: grid; grid-template-columns: 22px 1fr; gap: 4px 8px; align-items: start; padding: 8px 0; border-top: 1px solid var(--line); }
+  .opt input[type=checkbox] { margin-top: 3px; width: 16px; height: 16px; accent-color: var(--accent); }
+  .opt .inline { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .opt input[type=number] { width: 84px; font: inherit; padding: 4px 8px; border-radius: 7px; border: 1px solid var(--line); background: var(--bg); color: var(--text); }
+  .field { display: grid; gap: 4px; }
+  .field input { font: inherit; padding: 7px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--text); }
+  .switch-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border-radius: 10px;
+    background: color-mix(in srgb, var(--accent) 6%, var(--panel)); border: 1px solid var(--line); }
+  .switch-row input { width: 18px; height: 18px; accent-color: var(--accent); }
   @media (prefers-reduced-motion: reduce) { .stack-item, .group-body, .group-inner, .caret { transition: none; } }
   @media (max-width: 860px) {
     .cards-head { grid-template-columns: 112px minmax(0, 1fr) auto 14px; gap: 12px; padding: 10px 12px 10px 10px; }
@@ -266,6 +292,8 @@
     .art .logo { height: 12px; max-width: 54px; } .sm-only { display: inline-flex; }
     .card .bal { font-size: 18px; text-align: right; } .c-bal .mini { display: none; }
   }
+  a { color: var(--accent); }
+  @media (max-width: 640px) { .tabs a { padding: 10px 8px; font-size: 14px; } .tabs { gap: 0; } }
   @media (max-width: 640px) { .hide-sm { display: none; } .art.big { width: 100%; max-width: 320px; } }
 </style>
 </head>
@@ -274,6 +302,7 @@
   <header>
     <h1>Finances</h1>
     <span id="synced" class="muted" style="font-size:13px"></span>
+    <button id="alerts-btn" title="Push notifications">🔔 Alerts</button>
     <button id="refresh">Refresh</button>
   </header>
   <nav class="tabs" aria-label="Sections">
@@ -281,6 +310,7 @@
     <a href="#cards" data-tab="cards">Cards</a>
     <a href="#cash" data-tab="cash">Cash</a>
     <a href="#investments" data-tab="investments">Investments</a>
+    <a href="#recurring" data-tab="recurring">Recurring</a>
   </nav>
 
   <section id="v-overview" class="view">
@@ -331,6 +361,16 @@
     </div>
     <div class="list" id="inv-list"></div>
     <div class="panel" id="inv-holdings-panel" style="margin-top:20px"></div>
+  </section>
+
+  <section id="v-rec" class="view">
+    <div class="view-head">
+      <h2>Recurring charges</h2>
+      <span class="muted" style="font-size:13px">Found in the last 13 months of card and bank activity</span>
+    </div>
+    <div class="stats" id="rec-stats"></div>
+    <div class="panel" id="rec-changes" style="margin-bottom:16px"></div>
+    <div class="panel" id="rec-panel"></div>
   </section>
 
   <section id="detail" class="view">
@@ -1201,7 +1241,12 @@ async function loadAccountDetail(id, keepRange) {
         <input id="a-name" maxlength="80" placeholder="${esc(cleanIssuerName(a.official_name) || cleanIssuerName(a.name) || '')}" value="${esc(a.display_name || '')}" style="flex:1;min-width:200px">
         <button id="a-save" class="primary">Save</button>
       </div>
-      <div style="margin-top:14px">${tagControl(a)}</div>${acctAlert(a)}
+      <div style="margin-top:14px">${tagControl(a)}</div>
+      ${a.type === 'depository' ? `<label class="cell-label" for="a-low">Low-balance alert</label>
+        <p class="muted" style="font-size:13px;margin:2px 0 6px">Get a push alert when this account drops below an amount. Leave empty for none.</p>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><div class="money-input"><span>$</span>
+          <input id="a-low" type="text" inputmode="decimal" autocomplete="off" placeholder="e.g. 1,000" value="${a.low_balance_alert ? Number(a.low_balance_alert).toLocaleString('en-US') : ''}"></div>
+          <button id="a-low-save">Save</button></div>` : ''}${acctAlert(a)}
     </div>`;
   if (isInv) renderInvDetail(); else renderCashDetail();
 }
@@ -1286,6 +1331,16 @@ function renderInvActivity() {
 $('#a-search').addEventListener('input', () => acctDetail && renderAcctTx());
 $('#a-range').addEventListener('change', () => acctDetail && loadAccountDetail(acctDetail.account.account_id, true).catch(e => alert('Load failed: ' + e.message)));
 $('#a-back').addEventListener('click', () => { location.hash = acctDetail?.account?.type === 'investment' ? 'investments' : 'cash'; });
+async function saveLowBalance(btn) {
+  const raw = $('#a-low').value.replace(/[$,\s]/g, '');
+  const v = raw === '' ? null : Number(raw);
+  if (v !== null && (!Number.isFinite(v) || v <= 0)) return alert('Enter a dollar amount, for example 1000, or leave it empty.');
+  try {
+    await runButton(btn, () => api(BASE + '/card-image', { method: 'POST', body: JSON.stringify({
+      account_id: acctDetail.account.account_id, target: 'account', low_balance_alert: v }) }), { done: v ? 'Saved' : 'Cleared' });
+    acctDetail.account.low_balance_alert = v;
+  } catch (e) { alert('Could not save: ' + e.message); }
+}
 async function saveAccountName() {
   const btn = $('#a-save');
   try {
@@ -1300,14 +1355,178 @@ $('#a-head').addEventListener('click', e => {
   if (e.target.id === 'a-save') saveAccountName();
   const tb = e.target.closest('[data-tag]');
   if (tb && tb.getAttribute('aria-checked') !== 'true') saveTag(tb, acctDetail.account, 'account');
+  if (e.target.id === 'a-low-save') saveLowBalance(e.target);
   const rc = e.target.closest('[data-reconnect]');
   if (rc) openLink({ itemId: rc.dataset.reconnect }, rc);
 });
 $('#a-head').addEventListener('keydown', e => { if (e.target.id === 'a-name' && e.key === 'Enter') saveAccountName(); });
 
+// ---------- recurring charges ----------
+let recData = null, recShowHidden = false;
+const recOpen = new Set();
+async function loadRecurring() {
+  const [rec] = await Promise.all([
+    api(BASE + '/recurring'),
+    cards.length ? null : api(BASE + '/cards').then(cs => { cards = cs.map(normalizeCard); }),
+    acctData.items.length ? null : loadAccounts(),
+  ]);
+  recData = rec;
+  setSynced();
+  renderRecurring();
+}
+function acctInfo(id) {
+  const c = cards.find(x => x.account_id === id);
+  if (c) return { name: displayName(c), mask: c.mask, inst: c.institution_name, tagged: c, href: '#card/' + id };
+  const a = acctData.accounts.find(x => x.account_id === id);
+  if (a) return { name: acctName(a), mask: a.mask, inst: a.institution_name, tagged: a, href: '#account/' + id };
+  return { name: 'Account', mask: null, inst: '', tagged: null, href: null };
+}
+function renderRecurring() {
+  const today = recData.today;
+  const items = recData.items;
+  const shown = items.filter(r => !r.hidden);
+  const active = shown.filter(r => r.status === 'active');
+  const stopped = shown.filter(r => r.status === 'stopped');
+  const hidden = items.filter(r => r.hidden);
+  const monthly = sum(active, r => r.monthly_cost);
+  const in30 = active.filter(r => daysUntil(r.next_date) <= 30);
+  const subs = active.filter(r => !r.variable && !['RENT_AND_UTILITIES', 'LOAN_PAYMENTS'].includes(r.category));
+  $('#rec-stats').innerHTML = `
+    <div class="stat"><div class="label">Per month</div><div class="value num">${money(monthly)}</div><div class="sub">${active.length} active charges</div></div>
+    <div class="stat"><div class="label">Per year</div><div class="value num">${money(monthly * 12)}</div><div class="sub">At current prices</div></div>
+    <div class="stat"><div class="label">Next 30 days</div><div class="value num">${money(sum(in30, r => r.typical_amount))}</div><div class="sub">${in30.length} expected</div></div>
+    <div class="stat"><div class="label">Subscriptions</div><div class="value num">${money(sum(subs, r => r.monthly_cost))}<span class="muted" style="font-size:14px;font-weight:500">/mo</span></div>
+      <div class="sub">${subs.length} fixed-price services</div></div>`;
+  const yearAgo = new Date(toDate(today) - 90 * 86400000).toISOString().slice(0, 10);
+  const changes = shown.filter(r => r.price_change && r.changed_on >= yearAgo).sort((a, b) => b.changed_on.localeCompare(a.changed_on));
+  $('#rec-changes').style.display = changes.length ? '' : 'none';
+  $('#rec-changes').innerHTML = `<div class="panel-title"><span>Price changes · last 90 days</span></div>
+    <div class="scroll-x"><table><tbody>${changes.map(r => `<tr><td class="rec-merchant">${esc(r.merchant)}</td>
+      <td class="num">${money(r.prev_amount)} → <strong>${money(r.last_amount)}</strong></td>
+      <td><span class="badge ${r.price_change > 0 ? 'up' : 'down'}">${r.price_change > 0 ? '▲' : '▼'} ${money(Math.abs(r.price_change))} · ${pctText(Math.abs(r.price_change), r.prev_amount)}</span></td>
+      <td class="muted num hide-sm">Since ${fmtDate(r.changed_on)}</td>
+      <td class="num hide-sm">${r.price_change > 0 ? '+' : '−'}${money(Math.abs(r.price_change) * 30.44 / r.interval_days * 12)}/yr</td></tr>`).join('')}</tbody></table></div>`;
+  const row = r => {
+    const a = acctInfo(r.account_id);
+    const d = daysUntil(r.next_date);
+    const when = r.status === 'stopped' ? `<span class="muted">Expected ${fmtDate(r.next_date)}</span>`
+      : `${fmtDate(r.next_date)} <span class="badge ${d <= 3 ? 'soon' : ''}">${d <= 0 ? 'Due' : d === 1 ? 'Tomorrow' : 'In ' + d + ' days'}</span>`;
+    const max = Math.max(...r.history.map(h => h.amount));
+    return `<tr class="rec-row" data-key="${esc(r.key)}">
+      <td><div class="rec-merchant">${esc(r.merchant)}${r.price_change ? ` <span class="badge ${r.price_change > 0 ? 'up' : 'down'}">${r.price_change > 0 ? '▲' : '▼'} ${money(Math.abs(r.price_change))}</span>` : ''}</div>
+        <div class="rec-sub">${esc(r.cadence)}${r.category ? ' · ' + esc(titleCase(r.category)) : ''}</div></td>
+      <td class="hide-sm"><div>${esc(a.name)}${a.mask ? ' <span class="muted">••' + esc(a.mask) + '</span>' : ''}${a.tagged ? tagBadge(a.tagged) : ''}</div><div class="rec-sub">${esc(a.inst || '')}</div></td>
+      <td class="num"><div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">${when}</div></td>
+      <td class="amt num"><strong>${money(r.typical_amount)}</strong>${r.variable ? '<div class="rec-sub">varies</div>' : ''}</td>
+      <td class="amt num hide-sm">${money(r.monthly_cost)}</td>
+      <td class="amt"><button class="rec-hide" data-hide="${esc(r.key)}" title="${r.hidden ? 'Show again' : "Hide: not a recurring charge"}" aria-label="${r.hidden ? 'Show again' : 'Hide'}">${r.hidden ? '↺' : '×'}</button></td></tr>
+      ${recOpen.has(r.key) ? `<tr class="rec-detail"><td colspan="6">
+        <div class="spark" aria-hidden="true">${r.history.map((h, i) => `<span class="${i === r.history.length - 1 ? 'last' : ''}" style="height:${Math.max(6, h.amount / max * 100)}%" title="${fmtDate(h.date)}: ${money(h.amount)}"></span>`).join('')}</div>
+        <div class="rec-sub num">${r.count} charges since ${fmtDate(r.first_date)} · last ${money(r.last_amount)} on ${fmtDate(r.last_date)}
+          ${r.accounts.length > 1 ? ` · moved between ${r.accounts.length} accounts` : ''}${a.href ? ` · <a href="${a.href}">Open account</a>` : ''}</div></td></tr>` : ''}`;
+  };
+  const head = '<thead><tr><th>Charge</th><th class="hide-sm">Paid from</th><th>Next</th><th class="amt">Amount</th><th class="amt hide-sm">Per month</th><th></th></tr></thead>';
+  const section = (title, list) => list.length ? `<tr class="rec-section"><td colspan="6">${title}</td></tr>${list.map(row).join('')}` : '';
+  const byNext = l => [...l].sort((x, y) => x.next_date.localeCompare(y.next_date));
+  $('#rec-panel').innerHTML = items.length ? `<div class="scroll-x"><table class="rec-table">${head}<tbody>
+      ${section('Upcoming', byNext(active))}
+      ${section('Possibly canceled or missed', byNext(stopped))}
+      ${recShowHidden ? section('Hidden', hidden) : ''}
+    </tbody></table></div>
+    <div class="foot">${hidden.length ? `${hidden.length} hidden <button data-rec-hidden style="padding:2px 10px;font-size:13px;margin-left:6px">${recShowHidden ? 'Hide list' : 'Show'}</button> · ` : ''}
+      Click a row for its history. × hides anything that isn't really a recurring charge.</div>`
+    : `<div class="empty"><p><strong>No recurring charges found yet.</strong></p><p class="muted">They appear once a charge has repeated at a steady interval.</p></div>`;
+}
+$('#rec-panel').addEventListener('click', async e => {
+  const hb = e.target.closest('[data-hide]');
+  if (hb) {
+    e.stopPropagation();
+    const r = recData.items.find(x => x.key === hb.dataset.hide);
+    try {
+      await runButton(hb, () => api(BASE + '/recurring-pref', { method: 'POST', body: JSON.stringify({ key: r.key, hidden: !r.hidden }) }), { done: null });
+      r.hidden = !r.hidden; renderRecurring();
+    } catch (err) { alert('Could not save: ' + err.message); }
+    return;
+  }
+  if (e.target.closest('[data-rec-hidden]')) { recShowHidden = !recShowHidden; return renderRecurring(); }
+  if (e.target.closest('a')) return;
+  const tr = e.target.closest('tr.rec-row');
+  if (tr) { recOpen.has(tr.dataset.key) ? recOpen.delete(tr.dataset.key) : recOpen.add(tr.dataset.key); renderRecurring(); }
+});
+
+// ---------- alerts (ntfy) ----------
+const randomTopic = () => 'finances-' + [...crypto.getRandomValues(new Uint8Array(12))].map(b => 'abcdefghijkmnpqrstuvwxyz23456789'[b % 32]).join('');
+async function openAlerts(btn) {
+  let a;
+  try { await runButton(btn, async () => { a = (await api(BASE + '/settings')).alerts; }, { done: null }); }
+  catch (e) { return alert('Could not load alert settings: ' + e.message); }
+  const topic = a.ntfy_topic || randomTopic();
+  const w = modal(`<h3>Push alerts</h3>
+    <p class="note" style="margin:0">Alerts arrive through <strong>ntfy</strong>. Install the ntfy app on your phone, tap <strong>+</strong>,
+      and subscribe to the topic below${a.ntfy_server !== 'https://ntfy.sh' ? ' on your server' : ''}. Then send a test.</p>
+    <div class="field"><label class="cell-label" for="al-topic">Topic</label>
+      <div style="display:flex;gap:8px"><input id="al-topic" value="${esc(topic)}" spellcheck="false" style="flex:1;font-family:ui-monospace,monospace">
+      <button id="al-copy">Copy</button></div></div>
+    <details><summary class="note" style="cursor:pointer">Server (for a self-hosted ntfy)</summary>
+      <div class="field" style="margin-top:6px"><input id="al-server" value="${esc(a.ntfy_server)}" spellcheck="false"></div></details>
+    <p class="note" style="margin:0">On the public ntfy.sh server, anyone who knows a topic name can read it, so keep this random name private.</p>
+    <label class="switch-row"><span><strong>Alerts on</strong><br><span class="note">Checked after every sync (every 6 hours, and when you press Refresh).</span></span>
+      <input type="checkbox" id="al-enabled" ${a.enabled ? 'checked' : ''}></label>
+    <div>
+      <label class="opt"><input type="checkbox" id="al-due" ${a.due_enabled ? 'checked' : ''}><span class="inline">Card payment due within
+        <input type="number" id="al-due-days" min="0" max="14" value="${a.due_days}"> days</span></label>
+      <label class="opt"><input type="checkbox" id="al-large" ${a.large_enabled ? 'checked' : ''}><span class="inline">Any charge of
+        $<input type="number" id="al-large-amt" min="1" step="1" value="${a.large_amount}"> or more</span></label>
+      <label class="opt"><input type="checkbox" id="al-util" ${a.util_enabled ? 'checked' : ''}><span class="inline">A card reaches
+        <input type="number" id="al-util-pct" min="1" max="100" value="${a.util_pct}">% of its limit <span class="note">(once a month per card)</span></span></label>
+      <label class="opt"><input type="checkbox" id="al-low" ${a.low_enabled ? 'checked' : ''}><span>A bank account drops below its low-balance amount
+        <br><span class="note">Set the amount on each account's page under Cash.</span></span></label>
+      <label class="opt"><input type="checkbox" id="al-price" ${a.price_enabled ? 'checked' : ''}><span>A subscription's price goes up</span></label>
+      <label class="opt"><input type="checkbox" id="al-reconnect" ${a.reconnect_enabled ? 'checked' : ''}><span>A bank needs you to sign in again</span></label>
+    </div>
+    <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap">
+      <button data-close>Close</button><button id="al-test">Send test</button><button class="primary" id="al-save">Save</button></div>`);
+  w.querySelector('.modal').classList.add('wide');
+  const val = () => ({
+    enabled: w.querySelector('#al-enabled').checked, enabled_at: a.enabled ? a.enabled_at : null,
+    ntfy_topic: w.querySelector('#al-topic').value.trim(), ntfy_server: w.querySelector('#al-server').value.trim(),
+    due_enabled: w.querySelector('#al-due').checked, due_days: +w.querySelector('#al-due-days').value,
+    large_enabled: w.querySelector('#al-large').checked, large_amount: +w.querySelector('#al-large-amt').value,
+    util_enabled: w.querySelector('#al-util').checked, util_pct: +w.querySelector('#al-util-pct').value,
+    low_enabled: w.querySelector('#al-low').checked, price_enabled: w.querySelector('#al-price').checked,
+    reconnect_enabled: w.querySelector('#al-reconnect').checked,
+  });
+  const save = async () => {
+    const res = await api(BASE + '/settings', { method: 'POST', body: JSON.stringify(val()) });
+    if (res.error) throw new Error(res.error);
+    a = res.alerts; updateAlertsBtn(a);
+  };
+  w.querySelector('#al-copy').addEventListener('click', async e => {
+    try { await navigator.clipboard.writeText(w.querySelector('#al-topic').value); flashButton(e.currentTarget, true, 'Copied'); }
+    catch { w.querySelector('#al-topic').select(); }
+  });
+  w.querySelector('#al-save').addEventListener('click', async e => {
+    try { await runButton(e.currentTarget, save, { done: 'Saved' }); } catch (err) { alert('Could not save: ' + err.message); }
+  });
+  w.querySelector('#al-test').addEventListener('click', async e => {
+    try {
+      await runButton(e.currentTarget, async () => {
+        await save();   // the test goes to the topic shown in the dialog
+        const r = await api(BASE + '/test-alert', { method: 'POST', body: '{}' });
+        if (r.error) throw new Error(r.error);
+      }, { done: 'Sent' });
+    } catch (err) { alert('Test failed: ' + err.message); }
+  });
+}
+function updateAlertsBtn(a) {
+  const b = $('#alerts-btn');
+  b.textContent = a?.enabled ? '🔔 Alerts on' : '🔕 Alerts';
+}
+$('#alerts-btn').addEventListener('click', e => openAlerts(e.currentTarget));
+
 // ---------- routing ----------
-const TABS = ['overview', 'cards', 'cash', 'investments'];
-const VIEW_SECTION = { overview: '#v-overview', cards: '#list', cash: '#v-cash', investments: '#v-inv', card: '#detail', account: '#acct' };
+const TABS = ['overview', 'cards', 'cash', 'investments', 'recurring'];
+const VIEW_SECTION = { overview: '#v-overview', cards: '#list', cash: '#v-cash', investments: '#v-inv', recurring: '#v-rec', card: '#detail', account: '#acct' };
 function parseHash() {
   const h = location.hash.slice(1);
   let m;
@@ -1325,6 +1544,7 @@ async function renderView(r, { scroll = false } = {}) {
   else if (r.view === 'cards') { await loadCards(); if (!acctData.items.length) await loadAccounts(); else setSynced(); }
   else if (r.view === 'cash') await loadCash();
   else if (r.view === 'investments') await loadInvestments();
+  else if (r.view === 'recurring') await loadRecurring();
   else if (r.view === 'card') { $('#search').value = ''; await loadDetail(r.id); }
   else if (r.view === 'account') { $('#a-search').value = ''; await loadAccountDetail(r.id); }
   if (scroll) window.scrollTo(0, 0);
@@ -1455,7 +1675,7 @@ if (new URLSearchParams(location.search).has('oauth_state_id')) {
   const saved = JSON.parse(localStorage.getItem('link') || '{}');
   if (saved.token) startLink(saved.token, location.href);
 }
-route();
+route().then(() => api(BASE + '/settings')).then(r => updateAlertsBtn(r.alerts)).catch(() => {});
 </script>
 </body>
 </html>

@@ -138,11 +138,21 @@
   .cats .badge { font-size: 13px; }
   .foot { padding: 10px 12px; font-size: 13px; color: var(--muted); }
   /* ---------- tabs, overview, bank + investment accounts ---------- */
-  .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin: -4px 0 20px; overflow-x: auto; }
-  .tabs a { padding: 10px 14px; color: var(--muted); text-decoration: none; font-weight: 550; border-bottom: 2px solid transparent;
-    margin-bottom: -1px; white-space: nowrap; transition: color .15s, border-color .15s; }
+  .tabs { display: flex; gap: 4px; margin: -4px 0 20px; box-shadow: inset 0 -1px 0 var(--line);
+    overflow-x: auto; overflow-y: hidden; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+  .tabs::-webkit-scrollbar { display: none; }
+  .tabs a { padding: 10px 14px; color: var(--muted); text-decoration: none; font-weight: 550; white-space: nowrap; flex: none;
+    transition: color .15s, box-shadow .15s; }
   .tabs a:hover { color: var(--text); }
-  .tabs a[aria-current="page"] { color: var(--accent); border-bottom-color: var(--accent); }
+  .tabs a[aria-current="page"] { color: var(--accent); box-shadow: inset 0 -2px 0 var(--accent); }
+  .tag { font-size: 11px; font-weight: 650; letter-spacing: .03em; text-transform: uppercase; padding: 1px 7px; border-radius: 99px;
+    vertical-align: 2px; margin-left: 6px; white-space: nowrap; border: 1px solid var(--line); color: var(--muted); }
+  .tag.business { color: #7c3aed; border-color: color-mix(in srgb, #7c3aed 35%, transparent); background: color-mix(in srgb, #7c3aed 9%, transparent); }
+  @media (prefers-color-scheme: dark) { .tag.business { color: #b794f6; border-color: color-mix(in srgb, #b794f6 40%, transparent); } }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 9px; padding: 2px; gap: 2px; margin-bottom: 14px; }
+  .seg button { border: 0; padding: 5px 14px; border-radius: 7px; font-size: 13.5px; background: transparent; }
+  .seg button[aria-checked="true"] { background: var(--accent); color: #fff; }
+  .seg button[aria-checked="true"]:hover { background: color-mix(in srgb, var(--accent) 84%, #000) !important; }
   .view-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
   .view-head h2 { font-size: 18px; margin: 0; flex: 1; }
   .view { display: none; }
@@ -425,6 +435,30 @@ function normalizeCard(c) {
 const limitNote = c => c.limit_source === 'manual' ? ' (set manually)' : '';
 const isAdditionalCard = c => /\badditional\b/i.test(`${c.official_name || ''} ${c.name || ''}`);
 const noLimitText = c => c.no_preset_limit ? 'No preset spending limit' : 'No limit reported';
+// Personal / Business tag. Until the user picks one, accounts whose name says business (Business, BUS, Ink,
+// Corporate, Central Bill) are treated as business, everything else as personal.
+const BUSINESS_RE = /\bbusiness\b|\bbus\b|\bink\b|\bcorporate\b|\bcentral bill\b|\bcommercial\b/i;
+const tagOf = a => a.tag || (BUSINESS_RE.test(`${a.official_name || ''} ${a.name || ''} ${a.display_name || ''}`) ? 'business' : 'personal');
+const tagBadge = a => { const t = tagOf(a); return `<span class="tag ${t}" title="${a.tag ? '' : 'Detected from the account name. '}Change it on the account's page">${t === 'business' ? 'Business' : 'Personal'}</span>`; };
+const tagMix = list => { const b = list.filter(a => tagOf(a) === 'business').length;
+  return b === 0 ? '' : b === list.length ? ' · all business' : ` · ${b} business`; };
+function tagControl(a) {
+  const t = tagOf(a);
+  return `<div class="cell-label" id="tag-label">Account type</div>
+    <p class="muted" style="font-size:13px;margin:2px 0 6px">${a.tag ? 'Shown as a badge in the lists.' : `Not set yet; ${t === 'business' ? 'the name looks like a business account' : 'shown as personal'} until you pick.`}</p>
+    <div class="seg" role="radiogroup" aria-labelledby="tag-label">
+      ${['personal', 'business'].map(v => `<button role="radio" data-tag="${v}" aria-checked="${t === v}">${v === 'business' ? 'Business' : 'Personal'}</button>`).join('')}
+    </div>`;
+}
+async function saveTag(btn, a, target) {
+  const tag = btn.dataset.tag;
+  try {
+    await runButton(btn, () => api(BASE + '/card-image', { method: 'POST', body: JSON.stringify({ account_id: a.account_id, tag, ...(target ? { target } : {}) }) }), { done: null });
+    a.tag = tag;
+    btn.closest('.seg').querySelectorAll('[data-tag]').forEach(b => b.setAttribute('aria-checked', String(b.dataset.tag === tag)));
+    const p = btn.closest('.seg').previousElementSibling; if (p) p.textContent = 'Shown as a badge in the lists.';
+  } catch (e) { alert('Could not save: ' + e.message); }
+}
 const utilCls = pct => pct >= 100 ? 'over' : pct >= 30 ? 'high' : '';
 const safeColor = v => /^#[0-9a-f]{6}$/i.test(v || '') ? v : null;
 function fallbackColor(seed) {
@@ -630,7 +664,7 @@ function cardRow(c) {
       ${cardArt(c)}
       <div class="c-name">
         <div class="inst">${esc(c.institution_name || '')}</div>
-        <div class="name">${esc(displayName(c))}</div>
+        <div class="name">${esc(displayName(c))}${tagBadge(c)}</div>
         <div class="mask">•••• ${esc(c.mask || '')} <span class="sm-only">${dueBadge(c)}</span></div>
         ${c.error_code ? `<div class="alert"><span>Sync error: ${esc(c.error_code)}</span>
           <button data-reconnect="${esc(c.item_id)}">Reconnect</button></div>` : ''}
@@ -669,7 +703,7 @@ function cardGroupHead(issuer, cs) {
     <div class="stack" style="--n:${shown.length}" aria-hidden="true">${shown.map((c, i) => `<div class="stack-item" style="--i:${i}">${cardArt(c)}</div>`).join('')}
       ${cs.length > 4 ? `<span class="more">+${cs.length - 4}</span>` : ''}</div>
     <div class="c-name"><div class="g-title">${esc(issuer)}</div>
-      <div class="g-sub">${cs.length} card${cs.length === 1 ? '' : 's'}${cs.some(c => c.error_code) ? ' · <span class="neg">sync error</span>' : ''}</div></div>
+      <div class="g-sub">${cs.length} card${cs.length === 1 ? '' : 's'}${tagMix(cs)}${cs.some(c => c.error_code) ? ' · <span class="neg">sync error</span>' : ''}</div></div>
     <div class="c-bal"><div class="cell-label hide-sm">Combined balance</div><div class="bal num">${money(bal)}</div>
       <div class="bar ${utilCls(pct)}"><span style="width:${Math.max(0, Math.min(pct, 100)).toFixed(1)}%"></span></div>
       <div class="mini muted num">${lim ? pct.toFixed(0) + '% of ' + money(lim) + ' combined limit · Avail ' + money(Math.max(0, lim - balLimited)) : 'No limits reported'}</div></div>
@@ -717,6 +751,7 @@ async function loadDetail(id) {
       <label class="cell-label" for="nm-input">Card name</label>
       <p class="muted" style="font-size:13px;margin:2px 0 6px">Plaid reports this card as “${esc(cleanIssuerName(c.official_name) || cleanIssuerName(c.name) || 'unnamed')}”. Set the name you want to see.</p>
       <input id="nm-input" maxlength="80" placeholder="${esc(cleanIssuerName(c.official_name) || 'e.g. Sapphire Reserve')}" value="${esc(c.display_name || '')}" style="width:100%;margin-bottom:14px">
+      ${tagControl(c)}
       <label class="cell-label" for="limit-input">Credit limit</label>
       <p class="muted" style="font-size:13px;margin:2px 0 6px">${c.plaid_limit != null
         ? `Plaid reports ${money(c.plaid_limit)}. Enter a different amount only if that's wrong.`
@@ -834,6 +869,8 @@ async function imageFileToDataUrl(file) {
 }
 $('#d-art').addEventListener('click', e => {
   if (e.target.id === 'img-save') saveFromForm();
+  const tb = e.target.closest('[data-tag]');
+  if (tb && tb.getAttribute('aria-checked') !== 'true') saveTag(tb, detail.card);
   if (e.target.id === 'img-clear') saveCard('clear', {}, 'img-clear', 'Reset');
 });
 $('#d-art').addEventListener('change', async e => {
@@ -1004,7 +1041,7 @@ function acctRow(a, extra, dupNames) {
   const dup = !a.display_name && dupNames?.has(acctName(a));
   return `<div class="acct" data-acct="${esc(a.account_id)}" tabindex="0" role="button">
     ${instTile(a)}
-    <div><div class="name">${esc(acctName(a))}${dup ? ' <span class="badge warn" title="Another account here has the same name and no account number. Open it and set a name.">Same name · rename</span>' : ''}</div>
+    <div><div class="name">${esc(acctName(a))}${tagBadge(a)}${dup ? ' <span class="badge warn" title="Another account here has the same name and no account number. Open it and set a name.">Same name · rename</span>' : ''}</div>
       <div class="sub">${esc(a.institution_name || '')} · ${esc(subtypeLabel(a.subtype))}${a.mask ? ' ••' + esc(a.mask) : ''}</div>${acctAlert(a)}</div>
     ${extra}
     <span class="chev" aria-hidden="true">›</span></div>`;
@@ -1035,7 +1072,7 @@ function renderCash() {
   const head = (inst, as) => {
     const t = sum(as, a => a.type === 'loan' ? -a.current_balance : a.current_balance);
     return `${instTile(as[0])}
-      <div><div class="g-title">${esc(inst)}</div><div class="g-sub">${as.length} account${as.length === 1 ? '' : 's'}${as.some(a => a.error_code) ? ' · <span class="neg">sync error</span>' : ''}</div></div>
+      <div><div class="g-title">${esc(inst)}</div><div class="g-sub">${as.length} account${as.length === 1 ? '' : 's'}${tagMix(as)}${as.some(a => a.error_code) ? ' · <span class="neg">sync error</span>' : ''}</div></div>
       <div><div class="cell-label hide-sm">Combined balance</div><div class="bal num">${signed(t)}</div>
         <div class="mini muted">${pctText(t, total)} of cash</div></div>
       <div class="c-extra"><div class="cell-label">30 days</div>
@@ -1163,7 +1200,8 @@ async function loadAccountDetail(id, keepRange) {
       <div style="display:flex;gap:8px;flex-wrap:wrap">
         <input id="a-name" maxlength="80" placeholder="${esc(cleanIssuerName(a.official_name) || cleanIssuerName(a.name) || '')}" value="${esc(a.display_name || '')}" style="flex:1;min-width:200px">
         <button id="a-save" class="primary">Save</button>
-      </div>${acctAlert(a)}
+      </div>
+      <div style="margin-top:14px">${tagControl(a)}</div>${acctAlert(a)}
     </div>`;
   if (isInv) renderInvDetail(); else renderCashDetail();
 }
@@ -1260,6 +1298,8 @@ async function saveAccountName() {
 }
 $('#a-head').addEventListener('click', e => {
   if (e.target.id === 'a-save') saveAccountName();
+  const tb = e.target.closest('[data-tag]');
+  if (tb && tb.getAttribute('aria-checked') !== 'true') saveTag(tb, acctDetail.account, 'account');
   const rc = e.target.closest('[data-reconnect]');
   if (rc) openLink({ itemId: rc.dataset.reconnect }, rc);
 });

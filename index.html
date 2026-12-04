@@ -188,6 +188,60 @@
   .note { font-size: 13px; color: var(--muted); }
   .note strong { color: var(--text); }
   .scroll-x { overflow-x: auto; }
+  /* ---------- collapsible groups (cards by issuer, accounts by institution) ---------- */
+  .group { display: flex; flex-direction: column; }
+  .group-head { display: grid; align-items: center; gap: 22px; background: color-mix(in srgb, var(--accent) 4%, var(--panel));
+    border: 1px solid var(--line); border-radius: 14px; padding: 12px 18px 12px 12px; cursor: pointer; user-select: none;
+    transition: border-color .15s, box-shadow .15s, background-color .15s; }
+  .group-head:hover, .group-head:focus-visible { border-color: var(--accent); box-shadow: 0 6px 20px rgba(0,0,0,.08); outline: none; }
+  .group-head > * { min-width: 0; }
+  .cards-head { grid-template-columns: 176px minmax(170px, 1.4fr) minmax(170px, 1.2fr) minmax(170px, 1.1fr) minmax(110px, .7fr) 14px; }
+  .accts-head { grid-template-columns: 52px minmax(170px, 1.6fr) minmax(140px, 1fr) minmax(150px, 1fr) 14px; }
+  .group-head .g-title { font-weight: 700; font-size: 16px; line-height: 1.25; }
+  .group-head .g-sub { font-size: 13px; color: var(--muted); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .group-head .bal { font-size: 22px; font-weight: 650; }
+  .acct-group .group-head .bal { font-size: 20px; }
+  .caret { color: var(--muted); font-size: 22px; line-height: 1; transition: transform .25s ease; transform: rotate(90deg); justify-self: end; }
+  .group[data-collapsed="true"] .caret { transform: rotate(0deg); }
+  .group-body { display: grid; grid-template-rows: 1fr; transition: grid-template-rows .28s ease; }
+  .group[data-collapsed="true"] .group-body { grid-template-rows: 0fr; }
+  .group-inner { overflow: hidden; display: flex; flex-direction: column; gap: 10px; padding: 10px 0 0 18px; transition: padding .28s ease; }
+  .group[data-collapsed="true"] .group-inner { padding-top: 0; }
+  .group-inner > .card, .group-inner > .acct { position: relative; }
+  .group-inner > .card::before, .group-inner > .acct::before { content: ''; position: absolute; left: -11px; top: -10px; bottom: 50%;
+    border-left: 2px solid var(--line); border-bottom: 2px solid var(--line); width: 9px; border-bottom-left-radius: 8px; }
+  .groups { display: flex; flex-direction: column; gap: 14px; }
+  /* the deck: stacked when the group is open, fanned out as small cards when it's collapsed */
+  .stack { position: relative; width: 176px; height: 111px; }
+  .stack-item { position: absolute; left: 0; top: 50%; z-index: calc(20 - var(--i));
+    transform: translate(calc(var(--i) * 3px), calc(-50% + var(--i) * -3px)) scale(.78); transform-origin: left center;
+    transition: transform .35s cubic-bezier(.2,.8,.2,1); }
+  .group[data-collapsed="true"] .stack-item {
+    transform: translate(calc(var(--i) * (48px / max(1, var(--n) - 1)) * min(1, var(--n) - 1)), -50%)
+               rotate(calc((var(--i) - (var(--n) - 1) / 2) * 5deg)) scale(.72); }
+  .stack .art { width: 176px; }
+  .stack .more { position: absolute; right: -4px; bottom: 2px; z-index: 30; font-size: 11.5px; font-weight: 700; padding: 2px 7px;
+    border-radius: 99px; background: var(--panel); border: 1px solid var(--line); }
+  .view-head .ghost { padding: 5px 12px; font-size: 13px; }
+  .empty-toggle { margin-top: 12px; font-size: 13px; color: var(--muted); }
+  .empty-toggle button { padding: 3px 10px; font-size: 13px; margin-left: 6px; }
+  .badge.warn { background: color-mix(in srgb, var(--warn) 18%, transparent); color: var(--warn); }
+  .upcoming td { vertical-align: middle; }
+  .upcoming .sum td { font-weight: 650; border-top: 2px solid var(--line); }
+  @media (prefers-reduced-motion: reduce) { .stack-item, .group-body, .group-inner, .caret { transition: none; } }
+  @media (max-width: 860px) {
+    .cards-head { grid-template-columns: 112px minmax(0, 1fr) auto 14px; gap: 12px; padding: 10px 12px 10px 10px; }
+    .cards-head .c-due, .cards-head .c-spend { display: none; }
+    .accts-head { grid-template-columns: 44px minmax(0, 1fr) auto 14px; gap: 12px; padding: 10px 12px 10px 10px; }
+    .accts-head .c-extra { display: none; }
+    .group-head .bal { font-size: 18px; text-align: right; } .cards-head .c-bal .mini, .cards-head .c-bal .bar { display: none; }
+    .stack { width: 112px; height: 71px; } .stack .art { width: 112px; }
+    .group[data-collapsed="true"] .stack-item {
+      transform: translate(calc(var(--i) * (26px / max(1, var(--n) - 1)) * min(1, var(--n) - 1)), -50%)
+                 rotate(calc((var(--i) - (var(--n) - 1) / 2) * 5deg)) scale(.72); }
+    .group-inner { padding-left: 10px; }
+    .group-inner > .card::before, .group-inner > .acct::before { left: -8px; width: 6px; }
+  }
   @media (max-width: 860px) {
     .acct { grid-template-columns: 44px minmax(0, 1fr) auto; gap: 12px; padding: 10px 12px 10px 10px; }
     .acct .c-extra, .acct .chev { display: none; }
@@ -223,6 +277,7 @@
     <div class="stats" id="ov-stats"></div>
     <div class="panel chart" id="ov-chart"></div>
     <div class="breakdown" id="ov-breakdown"></div>
+    <div class="panel" id="ov-upcoming" style="margin-bottom:20px"></div>
     <div class="panel">
       <div class="panel-title"><span>Connections</span><span class="muted" style="font-weight:400;font-size:13px" id="ov-conn-count"></span></div>
       <div class="scroll-x"><table class="conn">
@@ -235,6 +290,7 @@
   <section id="list" class="view">
     <div class="view-head">
       <h2>Credit cards</h2>
+      <button class="ghost" data-toggle-all="cards">Collapse all</button>
       <button id="link" class="primary">+ Link card</button>
     </div>
     <div class="stats" id="stats"></div>
@@ -244,6 +300,7 @@
   <section id="v-cash" class="view">
     <div class="view-head">
       <h2>Cash</h2>
+      <button class="ghost" data-toggle-all="cash">Collapse all</button>
       <button id="link-cash" class="primary">+ Add bank account</button>
     </div>
     <div class="stats" id="cash-stats"></div>
@@ -253,6 +310,7 @@
   <section id="v-inv" class="view">
     <div class="view-head">
       <h2>Investments</h2>
+      <button class="ghost" data-toggle-all="inv">Collapse all</button>
       <button id="link-inv" class="primary">+ Link investment account</button>
     </div>
     <div class="stats" id="inv-stats"></div>
@@ -354,6 +412,9 @@ const imageSrc = c => UPLOAD_RE.test(c.image_data || '') ? c.image_data
 // (credit_limit_manual) is used for every calculation; Plaid's value is kept for reference.
 function normalizeCard(c) {
   c.plaid_limit = c.credit_limit ?? null;
+  // A reported limit of 0 means "no preset spending limit" (charge cards such as an Amex Platinum, or an
+  // additional card that shares the primary account's line). It is left out of utilization.
+  if (c.credit_limit === 0 && !c.credit_limit_manual) { c.credit_limit = null; c.no_preset_limit = true; }
   c.limit_source = c.credit_limit_manual ? 'manual' : (c.credit_limit != null ? 'plaid' : null);
   if (c.credit_limit_manual) c.credit_limit = c.credit_limit_manual;
   if (c.available_credit == null && c.credit_limit != null && c.current_balance != null) {
@@ -362,6 +423,9 @@ function normalizeCard(c) {
   return c;
 }
 const limitNote = c => c.limit_source === 'manual' ? ' (set manually)' : '';
+const isAdditionalCard = c => /\badditional\b/i.test(`${c.official_name || ''} ${c.name || ''}`);
+const noLimitText = c => c.no_preset_limit ? 'No preset spending limit' : 'No limit reported';
+const utilCls = pct => pct >= 100 ? 'over' : pct >= 30 ? 'high' : '';
 const safeColor = v => /^#[0-9a-f]{6}$/i.test(v || '') ? v : null;
 function fallbackColor(seed) {
   let h = 0;
@@ -487,27 +551,82 @@ function renderStats() {
   const minDue = soon.reduce((s, c) => s + (c.minimum_payment || 0), 0);
   const stmtDue = soon.reduce((s, c) => s + (c.last_statement_balance || 0), 0);
   const next = cards.find(c => c.next_due_date && daysUntil(c.next_due_date) >= 0);
+  const top = cards.filter(c => c.credit_limit > 0).map(c => ({ c, pct: c.current_balance / c.credit_limit * 100 }))
+    .sort((a, b) => b.pct - a.pct)[0];
   $('#stats').innerHTML = `
     <div class="stat"><div class="label">Total balance</div><div class="value num">${money(bal)}</div>
       <div class="sub">${cards.length} card${cards.length === 1 ? '' : 's'}</div></div>
     <div class="stat"><div class="label">Utilization</div><div class="value num">${util == null ? '—' : util.toFixed(1) + '%'}</div>
-      <div class="sub num">${money(bal)} of ${money(lim)}</div></div>
+      <div class="sub num">${money(bal)} of ${money(lim)}</div>
+      ${top && top.pct >= 30 ? `<div class="sub">Highest: <span class="${top.pct >= 70 ? 'neg' : ''}" style="${top.pct < 70 ? 'color:var(--warn)' : ''}">${esc(displayName(top.c))} ${top.pct.toFixed(0)}%</span></div>` : ''}</div>
     <div class="stat"><div class="label">Due next 14 days</div><div class="value num">${money(stmtDue)}</div>
       <div class="sub num">Minimums ${money(minDue)}</div></div>
     <div class="stat"><div class="label">Next due</div><div class="value">${next ? fmtDate(next.next_due_date) : '—'}</div>
       <div class="sub">${next ? esc(next.institution_name || next.name) : ''}</div></div>`;
 }
 
-function renderCards() {
-  if (!cards.length) {
-    $('#cards').innerHTML = `<div class="empty"><p><strong>No cards linked yet.</strong></p>
-      <p class="muted">Link each issuer once. Balances, due dates and transactions sync automatically after that.</p></div>`;
-    return;
+// ---------- collapsible groups ----------
+// Collapsed groups are remembered per browser (localStorage), per tab: groups:cards, groups:cash, groups:inv.
+function collapsedSet(scope) {
+  try { return new Set(JSON.parse(localStorage.getItem('groups:' + scope) || '[]')); } catch { return new Set(); }
+}
+function saveCollapsed(scope, set) { try { localStorage.setItem('groups:' + scope, JSON.stringify([...set])); } catch {} }
+function groupBy(list, keyFn) {
+  const m = new Map();
+  for (const x of list) { const k = keyFn(x); if (!m.has(k)) m.set(k, []); m.get(k).push(x); }
+  return m;
+}
+function groupHtml(scope, key, headCls, head, body) {
+  const collapsed = collapsedSet(scope).has(key);
+  return `<section class="group ${scope === 'cards' ? 'card-group' : 'acct-group'}" data-scope="${scope}" data-key="${esc(key)}" data-collapsed="${collapsed}">
+    <div class="group-head ${headCls}" role="button" tabindex="0" aria-expanded="${!collapsed}" title="${collapsed ? 'Expand' : 'Collapse'}">
+      ${head}<span class="caret" aria-hidden="true">›</span></div>
+    <div class="group-body"${collapsed ? ' inert' : ''}><div class="group-inner">${body}</div></div></section>`;
+}
+function setGroup(g, collapsed) {
+  g.dataset.collapsed = String(collapsed);
+  const head = g.querySelector('.group-head');
+  head.setAttribute('aria-expanded', String(!collapsed));
+  head.title = collapsed ? 'Expand' : 'Collapse';
+  g.querySelector('.group-body').inert = collapsed;
+  const set = collapsedSet(g.dataset.scope);
+  if (collapsed) set.add(g.dataset.key); else set.delete(g.dataset.key);
+  saveCollapsed(g.dataset.scope, set);
+}
+function syncToggleAll(scope) {
+  const btn = document.querySelector(`[data-toggle-all="${scope}"]`);
+  const groups = [...document.querySelectorAll(`.group[data-scope="${scope}"]`)];
+  if (!btn) return;
+  btn.style.display = groups.length > 1 ? '' : 'none';
+  btn.textContent = groups.length && groups.every(g => g.dataset.collapsed === 'true') ? 'Expand all' : 'Collapse all';
+}
+document.addEventListener('click', e => {
+  const all = e.target.closest('[data-toggle-all]');
+  if (all) {
+    const scope = all.dataset.toggleAll;
+    const groups = [...document.querySelectorAll(`.group[data-scope="${scope}"]`)];
+    const collapse = !groups.every(g => g.dataset.collapsed === 'true');
+    groups.forEach(g => setGroup(g, collapse));
+    return syncToggleAll(scope);
   }
-  $('#cards').innerHTML = cards.map(c => {
-    const pct = c.credit_limit ? c.current_balance / c.credit_limit * 100 : 0;
-    const cls = pct >= 100 ? 'over' : pct >= 30 ? 'high' : '';
-    return `<div class="card" data-id="${esc(c.account_id)}" tabindex="0" role="button">
+  const head = e.target.closest('.group-head');
+  if (!head || e.target.closest('[data-reconnect]')) return;
+  const g = head.closest('.group');
+  setGroup(g, g.dataset.collapsed !== 'true');
+  syncToggleAll(g.dataset.scope);
+});
+document.addEventListener('keydown', e => {
+  const head = e.target.closest?.('.group-head');
+  if (!head || (e.key !== 'Enter' && e.key !== ' ')) return;
+  e.preventDefault();
+  const g = head.closest('.group');
+  setGroup(g, g.dataset.collapsed !== 'true');
+  syncToggleAll(g.dataset.scope);
+});
+
+function cardRow(c) {
+  const pct = c.credit_limit ? c.current_balance / c.credit_limit * 100 : 0;
+  return `<div class="card" data-id="${esc(c.account_id)}" tabindex="0" role="button">
       ${cardArt(c)}
       <div class="c-name">
         <div class="inst">${esc(c.institution_name || '')}</div>
@@ -519,13 +638,15 @@ function renderCards() {
       <div class="c-bal">
         <div class="cell-label hide-sm">Balance</div>
         <div class="bal num">${money(c.current_balance)}</div>
-        <div class="bar ${cls}"><span style="width:${Math.max(0, Math.min(pct, 100)).toFixed(1)}%"></span></div>
-        <div class="mini muted num">${c.credit_limit ? pct.toFixed(0) + '% of ' + money(c.credit_limit) + limitNote(c) : 'No limit reported'} · Avail ${money(c.available_credit)}</div>
+        <div class="bar ${utilCls(pct)}"><span style="width:${Math.max(0, Math.min(pct, 100)).toFixed(1)}%"></span></div>
+        <div class="mini muted num">${c.credit_limit ? pct.toFixed(0) + '% of ' + money(c.credit_limit) + limitNote(c) + ' · Avail ' + money(c.available_credit) : noLimitText(c)}</div>
       </div>
       <div class="c-due">
         <div class="cell-label">Next due</div>
-        <div class="due-line">${fmtDate(c.next_due_date)} ${dueBadge(c)}</div>
-        <div class="mini muted num">Min ${money(c.minimum_payment)} · Stmt ${money(c.last_statement_balance)}</div>
+        ${!c.next_due_date && isAdditionalCard(c)
+          ? `<div class="due-line" style="font-weight:500">Billed to the primary card</div><div class="mini muted">Shares the main account's statement</div>`
+          : `<div class="due-line">${fmtDate(c.next_due_date)} ${dueBadge(c)}</div>
+             <div class="mini muted num">Min ${money(c.minimum_payment)} · Stmt ${money(c.last_statement_balance)}</div>`}
       </div>
       <div class="c-spend">
         <div class="cell-label">30-day spend</div>
@@ -533,7 +654,44 @@ function renderCards() {
       </div>
       <span class="chev" aria-hidden="true">›</span>
     </div>`;
-  }).join('');
+}
+function cardGroupHead(issuer, cs) {
+  const bal = sum(cs, c => c.current_balance);
+  const withLimit = cs.filter(c => c.credit_limit > 0);
+  const lim = sum(withLimit, c => c.credit_limit);
+  const balLimited = sum(withLimit, c => c.current_balance);
+  const pct = lim ? balLimited / lim * 100 : 0;
+  const upcoming = cs.filter(c => c.next_due_date && daysUntil(c.next_due_date) >= 0).sort((a, b) => a.next_due_date.localeCompare(b.next_due_date));
+  const next = upcoming[0];
+  const overdue = cs.some(c => c.is_overdue || (c.next_due_date && daysUntil(c.next_due_date) < 0));
+  const shown = cs.slice(0, 4);
+  return `
+    <div class="stack" style="--n:${shown.length}" aria-hidden="true">${shown.map((c, i) => `<div class="stack-item" style="--i:${i}">${cardArt(c)}</div>`).join('')}
+      ${cs.length > 4 ? `<span class="more">+${cs.length - 4}</span>` : ''}</div>
+    <div class="c-name"><div class="g-title">${esc(issuer)}</div>
+      <div class="g-sub">${cs.length} card${cs.length === 1 ? '' : 's'}${cs.some(c => c.error_code) ? ' · <span class="neg">sync error</span>' : ''}</div></div>
+    <div class="c-bal"><div class="cell-label hide-sm">Combined balance</div><div class="bal num">${money(bal)}</div>
+      <div class="bar ${utilCls(pct)}"><span style="width:${Math.max(0, Math.min(pct, 100)).toFixed(1)}%"></span></div>
+      <div class="mini muted num">${lim ? pct.toFixed(0) + '% of ' + money(lim) + ' combined limit · Avail ' + money(Math.max(0, lim - balLimited)) : 'No limits reported'}</div></div>
+    <div class="c-due"><div class="cell-label">Next due</div>
+      <div class="due-line">${overdue ? '<span class="badge late">Overdue</span>' : next ? `${fmtDate(next.next_due_date)} ${dueBadge(next)}` : '—'}</div>
+      <div class="mini muted num">Stmts ${money(sum(cs, c => c.last_statement_balance))} · Min ${money(sum(cs, c => c.minimum_payment))}</div></div>
+    <div class="c-spend"><div class="cell-label">30-day spend</div><div class="num" style="font-weight:600">${money(sum(cs, c => c.spend_30d))}</div></div>`;
+}
+function renderCards() {
+  if (!cards.length) {
+    $('#cards').innerHTML = `<div class="empty"><p><strong>No cards linked yet.</strong></p>
+      <p class="muted">Link each issuer once. Balances, due dates and transactions sync automatically after that.</p></div>`;
+    syncToggleAll('cards');
+    return;
+  }
+  // Issuers alphabetically; inside an issuer, cards keep the server's order (soonest due first).
+  const groups = [...groupBy(cards, c => c.institution_name || 'Other')].sort((a, b) => a[0].localeCompare(b[0]));
+  $('#cards').className = 'groups';
+  // An issuer with a single card is just that card's row; a group header would repeat the same numbers.
+  $('#cards').innerHTML = groups.map(([issuer, cs]) => cs.length === 1 ? cardRow(cs[0])
+    : groupHtml('cards', issuer, 'cards-head', cardGroupHead(issuer, cs), cs.map(cardRow).join(''))).join('');
+  syncToggleAll('cards');
 }
 
 $('#cards').addEventListener('click', e => {
@@ -714,7 +872,12 @@ const SUBTYPE_LABEL = { '401k': '401(k)', '403b': '403(b)', '403B': '403(b)', '4
 const subtypeLabel = s => SUBTYPE_LABEL[s] || (s ? titleCase(s) : '');
 const RETIREMENT_RE = /401|403|457|\bira\b|roth|sep|simple|sarsep|keogh|pension|retirement|thrift|profit sharing|rrsp|rrif|lira|lif\b|tfsa|sipp|kiwisaver/i;
 const isRetirement = a => RETIREMENT_RE.test(a.subtype || '');
-const acctName = a => (a.display_name || '').trim() || cleanIssuerName(a.official_name) || cleanIssuerName(a.name) || subtypeLabel(a.subtype) || 'Account';
+// Some institutions name every account generically ("Investment", "CHECKING", "PARTICIPANT"); the account
+// type reads better there. A name the user saves always wins.
+const GENERIC_NAME = /^(investments?|checking|savings|participant|account|individual|primary share|share|brokerage|retirement|cd|money market)$/i;
+const plaidAcctName = a => [cleanIssuerName(a.official_name), cleanIssuerName(a.name)].find(n => n && !GENERIC_NAME.test(n));
+const acctName = a => (a.display_name || '').trim() || plaidAcctName(a) || subtypeLabel(a.subtype) || cleanIssuerName(a.name) || 'Account';
+let showEmpty = (() => { try { return localStorage.getItem('showEmptyAccounts') === '1'; } catch { return false; } })();
 const signed = v => v == null ? '—' : (v < 0 ? '−' + money(-v) : money(v));
 const gainCls = v => v > 0 ? 'pos' : v < 0 ? 'neg' : '';
 const pctText = (num, den) => den ? (num / den * 100).toFixed(1) + '%' : '—';
@@ -761,8 +924,34 @@ function renderOverview() {
     link('investments', 'Investments →', money(inv), `Retirement ${money(retire)} · Other ${money(inv - retire)}`) +
     link('cards', 'Credit cards →', debt ? '−' + money(debt) : money(0), cards.find(c => c.next_due_date && daysUntil(c.next_due_date) >= 0)
       ? 'Next due ' + fmtDate(cards.filter(c => c.next_due_date && daysUntil(c.next_due_date) >= 0).map(c => c.next_due_date).sort()[0]) : 'No upcoming due dates');
+  renderUpcoming(cash);
   renderConnections();
 }
+// Card payments due in the next 30 days (and anything overdue), with how far checking and savings cover them.
+function renderUpcoming(cash) {
+  // Only cards with something to pay: a $0 statement (or a credit balance) has nothing due.
+  const due = cards.filter(c => c.next_due_date && (c.is_overdue || daysUntil(c.next_due_date) <= 30)
+      && ((c.last_statement_balance || 0) > 0 || (c.minimum_payment || 0) > 0))
+    .sort((a, b) => a.next_due_date.localeCompare(b.next_due_date));
+  if (!due.length) { $('#ov-upcoming').innerHTML = `<div class="panel-title"><span>Upcoming card payments</span></div>
+    <p class="muted" style="margin:12px 14px;font-size:14px">Nothing due in the next 30 days.</p>`; return; }
+  const stmt = sum(due, c => c.last_statement_balance), min = sum(due, c => c.minimum_payment);
+  const cover = stmt ? cash / stmt : null;
+  $('#ov-upcoming').innerHTML = `<div class="panel-title"><span>Upcoming card payments · next 30 days</span>
+      <span class="muted num" style="font-weight:400;font-size:13px">${cover == null ? '' : `Cash covers statement balances ${cover >= 10 ? Math.floor(cover) : cover.toFixed(1)}×`}</span></div>
+    <div class="scroll-x"><table class="upcoming"><thead><tr><th>Due</th><th>Card</th><th class="amt">Statement</th><th class="amt hide-sm">Minimum</th><th class="amt hide-sm">Current balance</th></tr></thead>
+    <tbody>${due.map(c => `<tr data-card="${esc(c.account_id)}" style="cursor:pointer">
+        <td class="num"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">${fmtDate(c.next_due_date)} ${dueBadge(c)}</div></td>
+        <td><strong>${esc(displayName(c))}</strong> <span class="muted">${esc(c.institution_name || '')}${c.mask ? ' ••' + esc(c.mask) : ''}</span></td>
+        <td class="amt num">${money(c.last_statement_balance)}</td><td class="amt num hide-sm">${money(c.minimum_payment)}</td>
+        <td class="amt num hide-sm">${money(c.current_balance)}</td></tr>`).join('')}
+      <tr class="sum"><td></td><td>Total · ${due.length} card${due.length === 1 ? '' : 's'}</td><td class="amt num">${money(stmt)}</td>
+        <td class="amt num hide-sm">${money(min)}</td><td class="amt num hide-sm">${money(sum(due, c => c.current_balance))}</td></tr></tbody></table></div>`;
+}
+$('#ov-upcoming').addEventListener('click', e => {
+  const r = e.target.closest('[data-card]');
+  if (r) location.hash = 'card/' + r.dataset.card;
+});
 function renderChart(h) {
   if (h.length < 2) {
     $('#ov-chart').innerHTML = `<div class="cell-label">Net worth trend</div>
@@ -811,10 +1000,11 @@ $('#ov-conn').addEventListener('click', e => {
 
 // ---------- cash ----------
 async function loadCash() { await loadAccounts(); renderCash(); }
-function acctRow(a, extra) {
+function acctRow(a, extra, dupNames) {
+  const dup = !a.display_name && dupNames?.has(acctName(a));
   return `<div class="acct" data-acct="${esc(a.account_id)}" tabindex="0" role="button">
     ${instTile(a)}
-    <div><div class="name">${esc(acctName(a))}</div>
+    <div><div class="name">${esc(acctName(a))}${dup ? ' <span class="badge warn" title="Another account here has the same name and no account number. Open it and set a name.">Same name · rename</span>' : ''}</div>
       <div class="sub">${esc(a.institution_name || '')} · ${esc(subtypeLabel(a.subtype))}${a.mask ? ' ••' + esc(a.mask) : ''}</div>${acctAlert(a)}</div>
     ${extra}
     <span class="chev" aria-hidden="true">›</span></div>`;
@@ -837,12 +1027,48 @@ function renderCash() {
       add checking and savings to that same connection; it doesn't use another of your 10 Plaid connections.</p></div>`;
     return;
   }
-  $('#cash-list').innerHTML = list.map(a => acctRow(a, `
+  const row = (a, dups) => acctRow(a, `
     <div><div class="cell-label hide-sm">Balance</div><div class="bal num">${signed(a.type === 'loan' ? -a.current_balance : a.current_balance)}</div>
-      <div class="mini muted num">${a.available_balance != null && a.type !== 'loan' ? 'Available ' + money(a.available_balance) : ''}</div></div>
+      <div class="mini muted num">${a.available_balance != null && a.type !== 'loan' && a.available_balance !== a.current_balance ? 'Available ' + money(a.available_balance) : ''}</div></div>
     <div class="c-extra"><div class="cell-label">30 days</div>
-      <div class="mini num"><span class="pos">In ${money(a.in_30d)}</span> · Out ${money(a.out_30d)}</div></div>`)).join('');
+      <div class="mini num"><span class="pos">In ${money(a.in_30d)}</span> · Out ${money(a.out_30d)}</div></div>`, dups);
+  const head = (inst, as) => {
+    const t = sum(as, a => a.type === 'loan' ? -a.current_balance : a.current_balance);
+    return `${instTile(as[0])}
+      <div><div class="g-title">${esc(inst)}</div><div class="g-sub">${as.length} account${as.length === 1 ? '' : 's'}${as.some(a => a.error_code) ? ' · <span class="neg">sync error</span>' : ''}</div></div>
+      <div><div class="cell-label hide-sm">Combined balance</div><div class="bal num">${signed(t)}</div>
+        <div class="mini muted">${pctText(t, total)} of cash</div></div>
+      <div class="c-extra"><div class="cell-label">30 days</div>
+        <div class="mini num"><span class="pos">In ${money(sum(as, a => a.in_30d))}</span> · Out ${money(sum(as, a => a.out_30d))}</div></div>`;
+  };
+  renderAcctGroups('#cash-list', 'cash', list, head, row, a => -(a.current_balance || 0));
 }
+// Accounts grouped by institution (largest first), each group collapsible. $0 accounts with no recent
+// activity (closed or emptied, e.g. an old 401(k) after a rollover) are tucked behind a toggle.
+function renderAcctGroups(sel, scope, list, head, row, order) {
+  const isEmpty = a => !a.current_balance && !a.in_30d && !a.out_30d && !a.error_code;
+  const hidden = showEmpty ? [] : list.filter(isEmpty);
+  const visible = list.filter(a => !hidden.includes(a));
+  const groups = [...groupBy(visible, a => a.institution_name || 'Other')]
+    .sort((a, b) => sum(b[1], x => x.current_balance) - sum(a[1], x => x.current_balance));
+  const emptyCount = list.filter(isEmpty).length;
+  $(sel).className = 'groups';
+  $(sel).innerHTML = groups.map(([inst, as]) => {
+    as.sort((x, y) => order(x) - order(y));
+    const names = as.filter(a => !a.display_name).map(acctName);
+    const dups = new Set(names.filter((n, i) => names.indexOf(n) !== i && as.filter(a => !a.display_name && acctName(a) === n).some(a => !a.mask)));
+    return as.length === 1 ? row(as[0], dups) : groupHtml(scope, inst, 'accts-head', head(inst, as), as.map(a => row(a, dups)).join(''));
+  }).join('') + (emptyCount ? `<div class="empty-toggle">${showEmpty ? `Showing ${emptyCount} account${emptyCount === 1 ? '' : 's'} with a $0 balance.`
+      : `${emptyCount} account${emptyCount === 1 ? '' : 's'} with a $0 balance hidden.`}<button data-show-empty>${showEmpty ? 'Hide' : 'Show'}</button></div>` : '');
+  syncToggleAll(scope);
+}
+document.addEventListener('click', e => {
+  if (!e.target.closest('[data-show-empty]')) return;
+  showEmpty = !showEmpty;
+  try { localStorage.setItem('showEmptyAccounts', showEmpty ? '1' : '0'); } catch {}
+  const r = parseHash();
+  if (r.view === 'cash') renderCash(); else if (r.view === 'investments') renderInvestments();
+});
 
 // ---------- investments ----------
 let invFilter = 'all';
@@ -866,11 +1092,21 @@ function renderInvestments() {
       <p class="muted">Use <strong>+ Link investment account</strong> for Fidelity, Vanguard and other brokerages or 401(k) providers.
       Each login is one Plaid connection.</p></div>`;
   } else {
-    $('#inv-list').innerHTML = list.map(a => acctRow(a, `
+    const row = (a, dups) => acctRow(a, `
       <div><div class="cell-label hide-sm">Value</div><div class="bal num">${money(a.current_balance)}</div>
         <div class="mini muted">${isRetirement(a) ? 'Retirement' : 'Taxable / other'}</div></div>
-      <div class="c-extra"><div class="cell-label">Share of investments</div><div class="num" style="font-weight:600">${pctText(a.current_balance || 0, total)}</div></div>`)).join('')
-      || '<div class="empty muted">No accounts in this group.</div>';
+      <div class="c-extra"><div class="cell-label">Share of investments</div><div class="num" style="font-weight:600">${pctText(a.current_balance || 0, total)}</div></div>`, dups);
+    const head = (inst, as) => {
+      const t = sum(as, a => a.current_balance);
+      const r = sum(as.filter(isRetirement), a => a.current_balance);
+      return `${instTile(as[0])}
+        <div><div class="g-title">${esc(inst)}</div><div class="g-sub">${as.length} account${as.length === 1 ? '' : 's'} · ${as.map(a => esc(subtypeLabel(a.subtype))).filter((v, i, x) => x.indexOf(v) === i).join(', ')}</div></div>
+        <div><div class="cell-label hide-sm">Combined value</div><div class="bal num">${money(t)}</div>
+          <div class="mini muted num">${r && r !== t ? 'Retirement ' + money(r) : r ? 'Retirement' : 'Taxable / other'}</div></div>
+        <div class="c-extra"><div class="cell-label">Share of investments</div><div class="num" style="font-weight:600">${pctText(t, total)}</div></div>`;
+    };
+    if (list.length) renderAcctGroups('#inv-list', 'inv', list, head, row, a => -(a.current_balance || 0));
+    else { $('#inv-list').className = 'list'; $('#inv-list').innerHTML = '<div class="empty muted">No accounts in this group.</div>'; }
   }
   const hs = acctData.holdings;
   const hv = sum(hs, h => h.value);

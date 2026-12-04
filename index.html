@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Credit Cards</title>
+<script src="https://cdn.plaid.com/link/v2/stable/link-initialize.js"></script>
+<style>
+  :root {
+    --bg: #f6f7f9; --panel: #fff; --text: #14171c; --muted: #6b7280; --line: #e5e7eb;
+    --accent: #2f5bea; --good: #148a4b; --warn: #b7791f; --bad: #c53030; --track: #eceef2;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #0f1115; --panel: #181b21; --text: #e8eaed; --muted: #9aa1ab; --line: #2a2f37;
+      --accent: #6d8cff; --good: #43c17c; --warn: #e2a63b; --bad: #f06363; --track: #262a31; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg); color: var(--text); }
+  main { max-width: 1120px; margin: 0 auto; padding: 20px 16px 48px; }
+  header { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 18px; }
+  h1 { font-size: 22px; margin: 0; flex: 1; }
+  button { font: inherit; border: 1px solid var(--line); background: var(--panel); color: var(--text);
+    padding: 7px 14px; border-radius: 8px; cursor: pointer; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button:disabled { opacity: .55; cursor: default; }
+  .muted { color: var(--muted); }
+  .num { font-variant-numeric: tabular-nums; }
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 20px; }
+  .stat { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
+  .stat .label { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+  .stat .value { font-size: 24px; font-weight: 600; margin-top: 2px; }
+  .stat .sub { font-size: 13px; color: var(--muted); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px;
+    cursor: pointer; transition: border-color .15s, transform .15s; text-align: left; width: 100%; }
+  .card:hover { border-color: var(--accent); transform: translateY(-1px); }
+  .card .top { display: flex; justify-content: space-between; gap: 8px; }
+  .card .inst { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+  .card .name { font-weight: 600; }
+  .card .bal { font-size: 28px; font-weight: 650; margin: 10px 0 6px; }
+  .bar { height: 6px; background: var(--track); border-radius: 99px; overflow: hidden; }
+  .bar > span { display: block; height: 100%; background: var(--accent); }
+  .bar.high > span { background: var(--warn); } .bar.over > span { background: var(--bad); }
+  .row { display: flex; justify-content: space-between; font-size: 13px; margin-top: 8px; }
+  .badge { font-size: 12px; padding: 2px 8px; border-radius: 99px; white-space: nowrap; height: fit-content;
+    background: var(--track); color: var(--muted); }
+  .badge.soon { background: color-mix(in srgb, var(--warn) 18%, transparent); color: var(--warn); }
+  .badge.late { background: color-mix(in srgb, var(--bad) 18%, transparent); color: var(--bad); }
+  .alert { margin-top: 10px; font-size: 13px; color: var(--bad); display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .alert button { padding: 3px 10px; font-size: 13px; }
+  .empty { text-align: center; padding: 60px 16px; background: var(--panel); border: 1px dashed var(--line); border-radius: 14px; }
+  #detail { display: none; }
+  .detail-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
+  .detail-head h2 { margin: 0; font-size: 20px; flex: 1; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
+  .toolbar { display: flex; gap: 10px; padding: 12px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  .toolbar input, .toolbar select { font: inherit; padding: 7px 10px; border-radius: 8px; border: 1px solid var(--line);
+    background: var(--bg); color: var(--text); }
+  .toolbar input { flex: 1; min-width: 180px; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { padding: 10px 12px; border-bottom: 1px solid var(--line); text-align: left; }
+  th { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); font-weight: 500; }
+  td.amt, th.amt { text-align: right; }
+  tr:last-child td { border-bottom: 0; }
+  .credit { color: var(--good); }
+  .pending { font-size: 11px; color: var(--warn); margin-left: 6px; }
+  .cats { display: flex; gap: 8px; flex-wrap: wrap; padding: 12px; border-bottom: 1px solid var(--line); }
+  .cats .badge { font-size: 13px; }
+  .foot { padding: 10px 12px; font-size: 13px; color: var(--muted); }
+  @media (max-width: 640px) { .hide-sm { display: none; } .card .bal { font-size: 24px; } }
+</style>
+</head>
+<body>
+<main>
+  <section id="list">
+    <header>
+      <h1>Credit Cards</h1>
+      <span id="synced" class="muted" style="font-size:13px"></span>
+      <button id="refresh">Refresh</button>
+      <button id="link" class="primary">+ Link card</button>
+    </header>
+    <div class="stats" id="stats"></div>
+    <div class="grid" id="cards"></div>
+  </section>
+
+  <section id="detail">
+    <div class="detail-head">
+      <button id="back">← All cards</button>
+      <h2 id="d-title"></h2>
+    </div>
+    <div class="stats" id="d-stats"></div>
+    <div class="panel">
+      <div class="toolbar">
+        <input id="search" type="search" placeholder="Search merchant or category">
+        <select id="range">
+          <option value="30">Last 30 days</option>
+          <option value="90" selected>Last 90 days</option>
+          <option value="365">Last 12 months</option>
+          <option value="730">Last 24 months</option>
+        </select>
+      </div>
+      <div class="cats" id="cats"></div>
+      <table>
+        <thead><tr><th>Date</th><th>Merchant</th><th class="hide-sm">Category</th><th class="amt">Amount</th></tr></thead>
+        <tbody id="tx"></tbody>
+      </table>
+      <div class="foot" id="tx-foot"></div>
+    </div>
+  </section>
+</main>
+
+<script>
+const $ = s => document.querySelector(s);
+// The page is static (Vercel); data comes from the n8n webhooks. CORS on those webhooks allows only this site.
+const BASE = 'https://n8n.accel-ar-ate.io/webhook/cards-api';
+const usd = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
+const money = v => v == null ? '—' : usd.format(v);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const toDate = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+const fmtDate = s => s ? toDate(s).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : '—';
+const titleCase = s => s ? s.toLowerCase().replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase()) : 'Uncategorized';
+
+function daysUntil(s) {
+  if (!s) return null;
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  return Math.round((toDate(s) - today) / 86400000);
+}
+function dueBadge(c) {
+  const d = daysUntil(c.next_due_date);
+  if (d == null) return '<span class="badge">No due date</span>';
+  if (c.is_overdue || d < 0) return '<span class="badge late">Overdue</span>';
+  const label = d === 0 ? 'Due today' : d === 1 ? 'Due tomorrow' : `Due in ${d} days`;
+  return `<span class="badge ${d <= 7 ? 'soon' : ''}">${label}</span>`;
+}
+const cardLabel = c => `${esc(c.official_name || c.name)}${c.mask ? ` ••${esc(c.mask)}` : ''}`;
+
+// The n8n webhooks require Basic auth; the page asks once per tab and keeps it in sessionStorage only.
+const AUTH_KEY = 'cardsDashboardAuth';
+function askLogin(rejected) {
+  return new Promise(resolve => {
+    const field = 'font:inherit;padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--text)';
+    const wrap = document.createElement('div');
+    wrap.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.45);display:grid;place-items:center;z-index:9';
+    wrap.innerHTML = `<form style="background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:12px;padding:20px;width:min(340px,90vw);display:grid;gap:10px">
+      <strong>Sign in</strong>
+      <span style="font-size:13px;color:${rejected ? 'var(--bad)' : 'var(--muted)'}">${rejected ? 'That username or password was rejected.' : 'Use your Card Dashboard Login.'}</span>
+      <input name="u" placeholder="Username" autocomplete="username" required style="${field}">
+      <input name="p" type="password" placeholder="Password" autocomplete="current-password" required style="${field}">
+      <button class="primary" type="submit">Sign in</button></form>`;
+    wrap.querySelector('form').addEventListener('submit', e => {
+      e.preventDefault();
+      const f = e.target;
+      sessionStorage.setItem(AUTH_KEY, btoa(unescape(encodeURIComponent(f.u.value + ':' + f.p.value))));
+      wrap.remove();
+      resolve();
+    });
+    document.body.appendChild(wrap);
+    wrap.querySelector('input').focus();
+  });
+}
+
+async function api(path, opts = {}, attempt = 0) {
+  const token = sessionStorage.getItem(AUTH_KEY);
+  const res = await fetch(path, { ...opts, headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Basic ' + token } : {}) } });
+  if ((res.status === 401 || res.status === 403) && attempt < 3) {
+    sessionStorage.removeItem(AUTH_KEY);
+    await askLogin(!!token);
+    return api(path, opts, attempt + 1);
+  }
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(`HTTP ${res.status} on ${path.split('?')[0]}: ${body.error || body.message || res.statusText || 'no details'}`);
+  return body;
+}
+
+// ---------- list view ----------
+let cards = [];
+async function loadCards() {
+  cards = await api(BASE + '/cards');
+  const synced = cards.map(c => c.last_synced).filter(Boolean).sort().pop();
+  $('#synced').textContent = synced ? `Synced ${new Date(synced).toLocaleString()}` : '';
+  renderStats();
+  renderCards();
+}
+
+function renderStats() {
+  const bal = cards.reduce((s, c) => s + (c.current_balance || 0), 0);
+  const lim = cards.reduce((s, c) => s + (c.credit_limit || 0), 0);
+  const util = lim ? bal / lim * 100 : null;
+  const soon = cards.filter(c => { const d = daysUntil(c.next_due_date); return d != null && d <= 14; });
+  const minDue = soon.reduce((s, c) => s + (c.minimum_payment || 0), 0);
+  const stmtDue = soon.reduce((s, c) => s + (c.last_statement_balance || 0), 0);
+  const next = cards.find(c => c.next_due_date && daysUntil(c.next_due_date) >= 0);
+  $('#stats').innerHTML = `
+    <div class="stat"><div class="label">Total balance</div><div class="value num">${money(bal)}</div>
+      <div class="sub">${cards.length} card${cards.length === 1 ? '' : 's'}</div></div>
+    <div class="stat"><div class="label">Utilization</div><div class="value num">${util == null ? '—' : util.toFixed(1) + '%'}</div>
+      <div class="sub num">${money(bal)} of ${money(lim)}</div></div>
+    <div class="stat"><div class="label">Due next 14 days</div><div class="value num">${money(stmtDue)}</div>
+      <div class="sub num">Minimums ${money(minDue)}</div></div>
+    <div class="stat"><div class="label">Next due</div><div class="value">${next ? fmtDate(next.next_due_date) : '—'}</div>
+      <div class="sub">${next ? esc(next.institution_name || next.name) : ''}</div></div>`;
+}
+
+function renderCards() {
+  if (!cards.length) {
+    $('#cards').innerHTML = `<div class="empty" style="grid-column:1/-1"><p><strong>No cards linked yet.</strong></p>
+      <p class="muted">Link each issuer once. Balances, due dates and transactions sync automatically after that.</p></div>`;
+    return;
+  }
+  $('#cards').innerHTML = cards.map(c => {
+    const pct = c.credit_limit ? c.current_balance / c.credit_limit * 100 : 0;
+    const cls = pct >= 100 ? 'over' : pct >= 30 ? 'high' : '';
+    return `<div class="card" data-id="${esc(c.account_id)}" tabindex="0" role="button">
+      <div class="top">
+        <div><div class="inst">${esc(c.institution_name || '')}</div><div class="name">${cardLabel(c)}</div></div>
+        ${dueBadge(c)}
+      </div>
+      <div class="bal num">${money(c.current_balance)}</div>
+      <div class="bar ${cls}"><span style="width:${Math.min(pct, 100).toFixed(1)}%"></span></div>
+      <div class="row muted num"><span>${c.credit_limit ? pct.toFixed(0) + '% of ' + money(c.credit_limit) : 'No limit reported'}</span>
+        <span>Avail ${money(c.available_credit)}</span></div>
+      <div class="row num"><span class="muted">Due ${fmtDate(c.next_due_date)}</span>
+        <span>Min ${money(c.minimum_payment)} · Stmt ${money(c.last_statement_balance)}</span></div>
+      <div class="row num"><span class="muted">30-day spend</span><span>${money(c.spend_30d)}</span></div>
+      ${c.error_code ? `<div class="alert"><span>Sync error: ${esc(c.error_code)}</span>
+        <button data-reconnect="${esc(c.item_id)}">Reconnect</button></div>` : ''}
+    </div>`;
+  }).join('');
+}
+
+$('#cards').addEventListener('click', e => {
+  const rc = e.target.closest('[data-reconnect]');
+  if (rc) { e.stopPropagation(); return openLink(rc.dataset.reconnect); }
+  const card = e.target.closest('.card');
+  if (card) location.hash = 'card/' + card.dataset.id;
+});
+$('#cards').addEventListener('keydown', e => {
+  const card = e.target.closest('.card');
+  if (card && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); location.hash = 'card/' + card.dataset.id; }
+});
+
+// ---------- detail view ----------
+let detail = null;
+async function loadDetail(id) {
+  detail = await api(`${BASE}/card?id=${encodeURIComponent(id)}&days=${$('#range').value}`);
+  const c = detail.card;
+  $('#d-title').innerHTML = `${esc(c.institution_name || '')} · ${cardLabel(c)}`;
+  const pct = c.credit_limit ? (c.current_balance / c.credit_limit * 100).toFixed(1) + '%' : '—';
+  $('#d-stats').innerHTML = `
+    <div class="stat"><div class="label">Current balance</div><div class="value num">${money(c.current_balance)}</div>
+      <div class="sub num">${pct} of ${money(c.credit_limit)}</div></div>
+    <div class="stat"><div class="label">Next payment</div><div class="value">${fmtDate(c.next_due_date)}</div>
+      <div class="sub">${dueBadge(c)}</div></div>
+    <div class="stat"><div class="label">Statement balance</div><div class="value num">${money(c.last_statement_balance)}</div>
+      <div class="sub num">Min ${money(c.minimum_payment)} · Closed ${fmtDate(c.last_statement_date)}</div></div>
+    <div class="stat"><div class="label">Last payment</div><div class="value num">${money(c.last_payment_amount)}</div>
+      <div class="sub">${fmtDate(c.last_payment_date)}${c.purchase_apr != null ? ` · APR ${c.purchase_apr}%` : ''}</div></div>`;
+  renderTx();
+}
+
+function renderTx() {
+  const term = $('#search').value.trim().toLowerCase();
+  const rows = detail.transactions.filter(t => !term ||
+    [t.merchant_name, t.name, titleCase(t.category)].some(v => v && v.toLowerCase().includes(term)));
+
+  const byCat = {};
+  for (const t of rows) if (t.amount > 0) byCat[t.category] = (byCat[t.category] || 0) + t.amount;
+  $('#cats').innerHTML = Object.entries(byCat).sort((a, b) => b[1] - a[1]).slice(0, 6)
+    .map(([k, v]) => `<span class="badge">${esc(titleCase(k === 'null' ? null : k))} <span class="num">${money(v)}</span></span>`).join('')
+    || '<span class="muted" style="font-size:13px">No spending in this range</span>';
+
+  $('#tx').innerHTML = rows.map(t => `<tr>
+      <td class="num">${fmtDate(t.date)}</td>
+      <td>${esc(t.merchant_name || t.name)}${t.pending ? '<span class="pending">PENDING</span>' : ''}</td>
+      <td class="hide-sm muted">${esc(titleCase(t.category))}</td>
+      <td class="amt num ${t.amount < 0 ? 'credit' : ''}">${t.amount < 0 ? '−' + money(-t.amount) : money(t.amount)}</td>
+    </tr>`).join('') || '<tr><td colspan="4" class="muted">No transactions</td></tr>';
+
+  const charges = rows.filter(t => t.amount > 0).reduce((s, t) => s + t.amount, 0);
+  const credits = rows.filter(t => t.amount < 0).reduce((s, t) => s - t.amount, 0);
+  $('#tx-foot').innerHTML = `${rows.length} transactions · Charges <span class="num">${money(charges)}</span> · Payments & credits <span class="num credit">${money(credits)}</span>`;
+}
+
+$('#search').addEventListener('input', () => detail && renderTx());
+$('#range').addEventListener('change', () => detail && loadDetail(detail.card.account_id));
+$('#back').addEventListener('click', () => { location.hash = ''; });
+
+// ---------- routing ----------
+async function route() {
+  const m = location.hash.match(/^#card\/(.+)$/);
+  $('#list').style.display = m ? 'none' : '';
+  $('#detail').style.display = m ? 'block' : 'none';
+  try {
+    if (m) { $('#search').value = ''; await loadDetail(decodeURIComponent(m[1])); window.scrollTo(0, 0); }
+    else await loadCards();
+  } catch (e) { alert('Load failed: ' + e.message); }
+}
+window.addEventListener('hashchange', route);
+
+// ---------- Plaid Link ----------
+function startLink(token, receivedRedirectUri) {
+  const handler = Plaid.create({
+    token,
+    ...(receivedRedirectUri ? { receivedRedirectUri } : {}),
+    onSuccess: async (public_token, meta) => {
+      const mode = sessionMode();
+      localStorage.removeItem('link');
+      try {
+        if (mode === 'update') await api(BASE + '/refresh', { method: 'POST', body: '{}' });
+        else await api(BASE + '/exchange', { method: 'POST',
+          body: JSON.stringify({ public_token, institution_name: meta.institution?.name }) });
+      } catch (e) { alert('Link failed: ' + e.message); }
+      history.replaceState(null, '', location.pathname);
+      route();
+    },
+    onExit: () => { localStorage.removeItem('link'); },
+  });
+  handler.open();
+}
+const sessionMode = () => { try { return JSON.parse(localStorage.getItem('link') || '{}').mode; } catch { return null; } };
+
+async function openLink(itemId) {
+  try {
+    const { link_token } = await api(BASE + '/link-token', { method: 'POST', body: JSON.stringify(itemId ? { item_id: itemId } : {}) });
+    localStorage.setItem('link', JSON.stringify({ token: link_token, mode: itemId ? 'update' : 'new' }));
+    startLink(link_token);
+  } catch (e) { alert('Could not start Plaid Link: ' + e.message); }
+}
+$('#link').addEventListener('click', () => openLink());
+
+$('#refresh').addEventListener('click', async e => {
+  e.target.disabled = true; e.target.textContent = 'Syncing…';
+  try {
+    const results = await api(BASE + '/refresh', { method: 'POST', body: '{}' });
+    const failed = (results.items || []).filter(r => !r.ok);
+    if (failed.length) console.warn('Sync failures', failed);
+  } catch (err) { alert('Refresh failed: ' + err.message); }
+  e.target.disabled = false; e.target.textContent = 'Refresh';
+  route();
+});
+
+// Resume Link after an OAuth bank redirect
+if (new URLSearchParams(location.search).has('oauth_state_id')) {
+  const saved = JSON.parse(localStorage.getItem('link') || '{}');
+  if (saved.token) startLink(saved.token, location.href);
+}
+route();
+</script>
+</body>
+</html>

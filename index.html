@@ -1410,7 +1410,7 @@ function renderRecurring() {
     const a = acctInfo(r.account_id);
     const d = daysUntil(r.next_date);
     const when = r.status === 'stopped' ? `<span class="muted">Expected ${fmtDate(r.next_date)}</span>`
-      : `${fmtDate(r.next_date)} <span class="badge ${d <= 3 ? 'soon' : ''}">${d <= 0 ? 'Due' : d === 1 ? 'Tomorrow' : 'In ' + d + ' days'}</span>`;
+      : `${fmtDate(r.next_date)} <span class="badge ${d <= 3 ? 'soon' : ''}" ${d < 0 ? 'title="Expected by now but not charged yet"' : ''}>${d < 0 ? 'Not charged yet' : d === 0 ? 'Today' : d === 1 ? 'Tomorrow' : 'In ' + d + ' days'}</span>`;
     const max = Math.max(...r.history.map(h => h.amount));
     return `<tr class="rec-row" data-key="${esc(r.key)}">
       <td><div class="rec-merchant">${esc(r.merchant)}${r.price_change ? ` <span class="badge ${r.price_change > 0 ? 'up' : 'down'}">${r.price_change > 0 ? '▲' : '▼'} ${money(Math.abs(r.price_change))}</span>` : ''}</div>

@@ -79,6 +79,9 @@
   .art.big .issuer { font-size: 14px; }
   .art-panel { display: flex; gap: 24px; align-items: center; padding: 18px; margin-bottom: 16px; flex-wrap: wrap; }
   .art-form { flex: 1; min-width: 240px; }
+  .btn-like { font: inherit; border: 1px solid var(--line); background: var(--panel); color: var(--text);
+    padding: 7px 14px; border-radius: 8px; cursor: pointer; white-space: nowrap; }
+  .btn-like:hover { border-color: var(--accent); }
   .art-form input { font: inherit; padding: 7px 10px; border-radius: 8px; border: 1px solid var(--line);
     background: var(--bg); color: var(--text); box-sizing: border-box; }
   .badge { font-size: 12px; padding: 2px 8px; border-radius: 99px; white-space: nowrap; height: fit-content;
@@ -184,6 +187,10 @@ function dueBadge(c) {
 // so a name the user saves (display_name) wins. Trademark marks are stripped from Plaid's fallback.
 const cleanIssuerName = v => String(v || '').replace(/[®™℠]/g, '').replace(/([a-z])SM\b/g, '$1').replace(/\s{2,}/g, ' ').trim();
 const displayName = c => (c.display_name || '').trim() || cleanIssuerName(c.official_name) || cleanIssuerName(c.name) || 'Credit card';
+// Uploaded images are stored as data URLs on the card record; links must be https.
+const UPLOAD_RE = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+=*$/;
+const imageSrc = c => UPLOAD_RE.test(c.image_data || '') ? c.image_data
+  : (/^https:\/\//i.test(c.image_url || '') ? c.image_url : '');
 const safeColor = v => /^#[0-9a-f]{6}$/i.test(v || '') ? v : null;
 function fallbackColor(seed) {
   let h = 0;
@@ -195,8 +202,9 @@ function cardArt(c, cls = '') {
   const col = safeColor(c.institution_color) || fallbackColor(c.institution_name);
   const bg = `background:linear-gradient(135deg, ${col} 0%, color-mix(in srgb, ${col} 52%, #000) 100%)`;
   const label = esc(displayName(c));
-  const custom = c.image_url && /^https:\/\//i.test(c.image_url)
-    ? `<img class="photo" src="${esc(c.image_url)}" alt="${label}" referrerpolicy="no-referrer" loading="lazy"
+  const src = imageSrc(c);
+  const custom = src
+    ? `<img class="photo" src="${esc(src)}" alt="${label}" referrerpolicy="no-referrer" loading="lazy"
         onerror="this.closest('.art').classList.remove('custom'); this.remove()">`
     : '';
   const logo = /^[A-Za-z0-9+/=]{20,}$/.test(c.institution_logo || '')
@@ -338,11 +346,18 @@ async function loadDetail(id) {
       <p class="muted" style="font-size:13px;margin:2px 0 6px">Plaid reports this card as “${esc(cleanIssuerName(c.official_name) || cleanIssuerName(c.name) || 'unnamed')}”. Set the name you want to see.</p>
       <input id="nm-input" maxlength="80" placeholder="${esc(cleanIssuerName(c.official_name) || 'e.g. Sapphire Reserve')}" value="${esc(c.display_name || '')}" style="width:100%;margin-bottom:14px">
       <label class="cell-label" for="img-url">Card image</label>
-      <p class="muted" style="font-size:13px;margin:2px 0 6px">Paste an https link to a picture of this card, for example the card art from your issuer's site. Leave it empty to use the generated design.</p>
-      <input id="img-url" type="url" inputmode="url" placeholder="https://…" value="${esc(c.image_url || '')}" style="width:100%">
-      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
+      <p class="muted" style="font-size:13px;margin:2px 0 6px">Upload a picture of this card, or paste an https link to one.
+        ${c.image_data ? '<strong>Currently using an uploaded image.</strong>' : ''}</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+        <input id="img-url" type="url" inputmode="url" placeholder="https://…" value="${esc(c.image_url || '')}" style="flex:1;min-width:200px">
+        <span class="muted" style="font-size:13px">or</span>
+        <label class="btn-like" for="img-file">Upload image…</label>
+        <input id="img-file" type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;align-items:center">
         <button id="img-save" class="primary">Save</button>
-        ${c.image_url ? '<button id="img-clear">Use generated image</button>' : ''}
+        ${imageSrc(c) ? '<button id="img-clear">Use generated image</button>' : ''}
+        <span id="img-status" class="muted" style="font-size:13px"></span>
       </div>
     </div>`;
   $('#d-stats').innerHTML = `
@@ -381,18 +396,67 @@ function renderTx() {
 }
 
 $('#search').addEventListener('input', () => detail && renderTx());
-async function saveCardImage(url) {
+// image_action: keep (name only) | url (set/replace link) | upload (store file) | clear (back to generated)
+async function saveCard(image_action, extra = {}) {
+  const status = $('#img-status');
   try {
+    if (status) status.textContent = image_action === 'upload' ? 'Uploading…' : 'Saving…';
     const display_name = $('#nm-input').value.trim();
-    await api(BASE + '/card-image', { method: 'POST', body: JSON.stringify({ account_id: detail.card.account_id, image_url: url, display_name }) });
+    await api(BASE + '/card-image', { method: 'POST', body: JSON.stringify({ account_id: detail.card.account_id, display_name, image_action, ...extra }) });
     await loadDetail(detail.card.account_id);
-  } catch (e) { alert('Could not save the image: ' + e.message); }
+  } catch (e) {
+    if (status) status.textContent = '';
+    alert('Could not save: ' + e.message);
+  }
+}
+function saveFromForm() {
+  const url = $('#img-url').value.trim();
+  const urlChanged = url !== (detail.card.image_url || '');
+  if (urlChanged && url) return saveCard('url', { image_url: url });
+  if (urlChanged && !url && !detail.card.image_data) return saveCard('clear');
+  return saveCard('keep');
+}
+// Resize in the browser to card size (keeps transparency) so the stored image stays small.
+async function imageFileToDataUrl(file) {
+  if (!/^image\//.test(file.type)) throw new Error('Choose an image file (PNG, JPG, WebP or GIF).');
+  if (file.size > 15 * 1024 * 1024) throw new Error('That file is over 15 MB.');
+  const objectUrl = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((resolve, reject) => {
+      const i = new Image();
+      i.onload = () => resolve(i);
+      i.onerror = () => reject(new Error('That image could not be read.'));
+      i.src = objectUrl;
+    });
+    const scale = Math.min(1, 640 / img.naturalWidth);
+    const w = Math.max(1, Math.round(img.naturalWidth * scale)), h = Math.max(1, Math.round(img.naturalHeight * scale));
+    const canvas = document.createElement('canvas');
+    canvas.width = w; canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(img, 0, 0, w, h);
+    let data = canvas.toDataURL('image/webp', 0.92);
+    if (!data.startsWith('data:image/webp')) data = canvas.toDataURL('image/png');   // Safari: no WebP encoder
+    if (data.length > 650000) data = canvas.toDataURL('image/jpeg', 0.88);
+    if (data.length > 650000) throw new Error('That image is too detailed to store; try a smaller one.');
+    return data;
+  } finally { URL.revokeObjectURL(objectUrl); }
 }
 $('#d-art').addEventListener('click', e => {
-  if (e.target.id === 'img-save') saveCardImage($('#img-url').value.trim());
-  if (e.target.id === 'img-clear') saveCardImage('');
+  if (e.target.id === 'img-save') saveFromForm();
+  if (e.target.id === 'img-clear') saveCard('clear');
 });
-$('#d-art').addEventListener('keydown', e => { if ((e.target.id === 'img-url' || e.target.id === 'nm-input') && e.key === 'Enter') saveCardImage($('#img-url').value.trim()); });
+$('#d-art').addEventListener('change', async e => {
+  if (e.target.id !== 'img-file' || !e.target.files.length) return;
+  try {
+    const image_data = await imageFileToDataUrl(e.target.files[0]);
+    await saveCard('upload', { image_data });
+  } catch (err) { alert(err.message); }
+  e.target.value = '';
+});
+$('#d-art').addEventListener('keydown', e => {
+  if ((e.target.id === 'img-url' || e.target.id === 'nm-input') && e.key === 'Enter') saveFromForm();
+});
 $('#range').addEventListener('change', () => detail && loadDetail(detail.card.account_id));
 $('#back').addEventListener('click', () => { location.hash = ''; });
 

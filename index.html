@@ -75,7 +75,7 @@
   .art-panel { display: flex; gap: 24px; align-items: center; padding: 18px; margin-bottom: 16px; flex-wrap: wrap; }
   .art-form { flex: 1; min-width: 240px; }
   .art-form input { font: inherit; padding: 7px 10px; border-radius: 8px; border: 1px solid var(--line);
-    background: var(--bg); color: var(--text); flex: 1; min-width: 200px; }
+    background: var(--bg); color: var(--text); box-sizing: border-box; }
   .badge { font-size: 12px; padding: 2px 8px; border-radius: 99px; white-space: nowrap; height: fit-content;
     background: var(--track); color: var(--muted); }
   .badge.soon { background: color-mix(in srgb, var(--warn) 18%, transparent); color: var(--warn); }
@@ -175,6 +175,10 @@ function dueBadge(c) {
   const label = d === 0 ? 'Due today' : d === 1 ? 'Due tomorrow' : `Due in ${d} days`;
   return `<span class="badge ${d <= 7 ? 'soon' : ''}">${label}</span>`;
 }
+// Issuers often send a rewards-program label (Chase: "Ultimate Rewards®") instead of the product name,
+// so a name the user saves (display_name) wins. Trademark marks are stripped from Plaid's fallback.
+const cleanIssuerName = v => String(v || '').replace(/[®™℠]/g, '').replace(/([a-z])SM\b/g, '$1').replace(/\s{2,}/g, ' ').trim();
+const displayName = c => (c.display_name || '').trim() || cleanIssuerName(c.official_name) || cleanIssuerName(c.name) || 'Credit card';
 const safeColor = v => /^#[0-9a-f]{6}$/i.test(v || '') ? v : null;
 function fallbackColor(seed) {
   let h = 0;
@@ -185,7 +189,7 @@ function fallbackColor(seed) {
 function cardArt(c, cls = '') {
   const col = safeColor(c.institution_color) || fallbackColor(c.institution_name);
   const bg = `background:linear-gradient(135deg, ${col} 0%, color-mix(in srgb, ${col} 52%, #000) 100%)`;
-  const label = esc(c.official_name || c.name || '');
+  const label = esc(displayName(c));
   if (c.image_url && /^https:\/\//i.test(c.image_url)) {
     return `<div class="art ${cls}" style="${bg}"><img class="photo" src="${esc(c.image_url)}" alt="${label}"
       referrerpolicy="no-referrer" loading="lazy" onerror="this.remove()"><span class="sheen" style="opacity:.35"></span></div>`;
@@ -198,7 +202,7 @@ function cardArt(c, cls = '') {
   return `<div class="art ${cls}" style="${bg}" role="img" aria-label="${label}">${logo}<span class="chip"></span>${wave}
     <span class="pan">•••• ${esc(c.mask || '')}</span><span class="label">${label}</span><span class="sheen"></span></div>`;
 }
-const cardLabel = c => `${esc(c.official_name || c.name)}${c.mask ? ` ••${esc(c.mask)}` : ''}`;
+const cardLabel = c => `${esc(displayName(c))}${c.mask ? ` ••${esc(c.mask)}` : ''}`;
 
 // The n8n webhooks require Basic auth; the page asks once per tab and keeps it in sessionStorage only.
 const AUTH_KEY = 'cardsDashboardAuth';
@@ -280,7 +284,7 @@ function renderCards() {
       ${cardArt(c)}
       <div class="c-name">
         <div class="inst">${esc(c.institution_name || '')}</div>
-        <div class="name">${esc(c.official_name || c.name || '')}</div>
+        <div class="name">${esc(displayName(c))}</div>
         <div class="mask">•••• ${esc(c.mask || '')} <span class="sm-only">${dueBadge(c)}</span></div>
         ${c.error_code ? `<div class="alert"><span>Sync error: ${esc(c.error_code)}</span>
           <button data-reconnect="${esc(c.item_id)}">Reconnect</button></div>` : ''}
@@ -325,13 +329,15 @@ async function loadDetail(id) {
   const pct = c.credit_limit ? (c.current_balance / c.credit_limit * 100).toFixed(1) + '%' : '—';
   $('#d-art').innerHTML = `${cardArt(c, 'big')}
     <div class="art-form">
-      <div class="cell-label">Card image</div>
-      <p class="muted" style="font-size:13px;margin:4px 0 10px">Paste an https link to a picture of this card, for example the card art from your issuer's site.
-        Leave it empty to use the generated design.</p>
-      <div style="display:flex;gap:8px;flex-wrap:wrap">
-        <input id="img-url" type="url" inputmode="url" placeholder="https://…" value="${esc(c.image_url || '')}">
+      <label class="cell-label" for="nm-input">Card name</label>
+      <p class="muted" style="font-size:13px;margin:2px 0 6px">Plaid reports this card as “${esc(cleanIssuerName(c.official_name) || cleanIssuerName(c.name) || 'unnamed')}”. Set the name you want to see.</p>
+      <input id="nm-input" maxlength="80" placeholder="${esc(cleanIssuerName(c.official_name) || 'e.g. Sapphire Reserve')}" value="${esc(c.display_name || '')}" style="width:100%;margin-bottom:14px">
+      <label class="cell-label" for="img-url">Card image</label>
+      <p class="muted" style="font-size:13px;margin:2px 0 6px">Paste an https link to a picture of this card, for example the card art from your issuer's site. Leave it empty to use the generated design.</p>
+      <input id="img-url" type="url" inputmode="url" placeholder="https://…" value="${esc(c.image_url || '')}" style="width:100%">
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
         <button id="img-save" class="primary">Save</button>
-        ${c.image_url ? '<button id="img-clear">Use generated</button>' : ''}
+        ${c.image_url ? '<button id="img-clear">Use generated image</button>' : ''}
       </div>
     </div>`;
   $('#d-stats').innerHTML = `
@@ -372,7 +378,8 @@ function renderTx() {
 $('#search').addEventListener('input', () => detail && renderTx());
 async function saveCardImage(url) {
   try {
-    await api(BASE + '/card-image', { method: 'POST', body: JSON.stringify({ account_id: detail.card.account_id, image_url: url }) });
+    const display_name = $('#nm-input').value.trim();
+    await api(BASE + '/card-image', { method: 'POST', body: JSON.stringify({ account_id: detail.card.account_id, image_url: url, display_name }) });
     await loadDetail(detail.card.account_id);
   } catch (e) { alert('Could not save the image: ' + e.message); }
 }
@@ -380,7 +387,7 @@ $('#d-art').addEventListener('click', e => {
   if (e.target.id === 'img-save') saveCardImage($('#img-url').value.trim());
   if (e.target.id === 'img-clear') saveCardImage('');
 });
-$('#d-art').addEventListener('keydown', e => { if (e.target.id === 'img-url' && e.key === 'Enter') saveCardImage(e.target.value.trim()); });
+$('#d-art').addEventListener('keydown', e => { if ((e.target.id === 'img-url' || e.target.id === 'nm-input') && e.key === 'Enter') saveCardImage($('#img-url').value.trim()); });
 $('#range').addEventListener('change', () => detail && loadDetail(detail.card.account_id));
 $('#back').addEventListener('click', () => { location.hash = ''; });
 

@@ -102,6 +102,11 @@
   .art.big .issuer { font-size: 14px; }
   .art-panel { display: flex; gap: 24px; align-items: center; padding: 18px; margin-bottom: 16px; flex-wrap: wrap; }
   .art-form { flex: 1; min-width: 240px; }
+  .money-input { display: flex; align-items: center; border: 1px solid var(--line); border-radius: 8px; background: var(--bg);
+    max-width: 220px; padding-left: 10px; }
+  .money-input span { color: var(--muted); }
+  .money-input input { border: 0 !important; background: transparent !important; flex: 1; min-width: 0; padding: 7px 10px 7px 4px; }
+  .money-input:focus-within { outline: 2px solid var(--accent); outline-offset: 1px; }
   .btn-like { font: inherit; border: 1px solid var(--line); background: var(--panel); color: var(--text);
     padding: 7px 14px; border-radius: 8px; cursor: pointer; white-space: nowrap; }
   .btn-like:hover { border-color: var(--accent); }
@@ -214,6 +219,18 @@ const displayName = c => (c.display_name || '').trim() || cleanIssuerName(c.offi
 const UPLOAD_RE = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+=*$/;
 const imageSrc = c => UPLOAD_RE.test(c.image_data || '') ? c.image_data
   : (/^https:\/\//i.test(c.image_url || '') ? c.image_url : '');
+// Some issuers (e.g. Discover) don't report a limit through Plaid. A limit the user enters
+// (credit_limit_manual) is used for every calculation; Plaid's value is kept for reference.
+function normalizeCard(c) {
+  c.plaid_limit = c.credit_limit ?? null;
+  c.limit_source = c.credit_limit_manual ? 'manual' : (c.credit_limit != null ? 'plaid' : null);
+  if (c.credit_limit_manual) c.credit_limit = c.credit_limit_manual;
+  if (c.available_credit == null && c.credit_limit != null && c.current_balance != null) {
+    c.available_credit = Math.max(0, c.credit_limit - c.current_balance);
+  }
+  return c;
+}
+const limitNote = c => c.limit_source === 'manual' ? ' (set manually)' : '';
 const safeColor = v => /^#[0-9a-f]{6}$/i.test(v || '') ? v : null;
 function fallbackColor(seed) {
   let h = 0;
@@ -326,7 +343,7 @@ async function api(path, opts = {}, attempt = 0) {
 // ---------- list view ----------
 let cards = [];
 async function loadCards() {
-  cards = await api(BASE + '/cards');
+  cards = (await api(BASE + '/cards')).map(normalizeCard);
   const synced = cards.map(c => c.last_synced).filter(Boolean).sort().pop();
   $('#synced').textContent = synced ? `Synced ${new Date(synced).toLocaleString()}` : '';
   renderStats();
@@ -374,7 +391,7 @@ function renderCards() {
         <div class="cell-label hide-sm">Balance</div>
         <div class="bal num">${money(c.current_balance)}</div>
         <div class="bar ${cls}"><span style="width:${Math.min(pct, 100).toFixed(1)}%"></span></div>
-        <div class="mini muted num">${c.credit_limit ? pct.toFixed(0) + '% of ' + money(c.credit_limit) : 'No limit reported'} · Avail ${money(c.available_credit)}</div>
+        <div class="mini muted num">${c.credit_limit ? pct.toFixed(0) + '% of ' + money(c.credit_limit) + limitNote(c) : 'No limit reported'} · Avail ${money(c.available_credit)}</div>
       </div>
       <div class="c-due">
         <div class="cell-label">Next due</div>
@@ -405,7 +422,7 @@ $('#cards').addEventListener('keydown', e => {
 let detail = null;
 async function loadDetail(id) {
   detail = await api(`${BASE}/card?id=${encodeURIComponent(id)}&days=${$('#range').value}`);
-  const c = detail.card;
+  const c = normalizeCard(detail.card);
   $('#d-title').innerHTML = `${esc(c.institution_name || '')} · ${cardLabel(c)}`;
   const pct = c.credit_limit ? (c.current_balance / c.credit_limit * 100).toFixed(1) + '%' : '—';
   $('#d-art').innerHTML = `${cardArt(c, 'big')}
@@ -413,6 +430,14 @@ async function loadDetail(id) {
       <label class="cell-label" for="nm-input">Card name</label>
       <p class="muted" style="font-size:13px;margin:2px 0 6px">Plaid reports this card as “${esc(cleanIssuerName(c.official_name) || cleanIssuerName(c.name) || 'unnamed')}”. Set the name you want to see.</p>
       <input id="nm-input" maxlength="80" placeholder="${esc(cleanIssuerName(c.official_name) || 'e.g. Sapphire Reserve')}" value="${esc(c.display_name || '')}" style="width:100%;margin-bottom:14px">
+      <label class="cell-label" for="limit-input">Credit limit</label>
+      <p class="muted" style="font-size:13px;margin:2px 0 6px">${c.plaid_limit != null
+        ? `Plaid reports ${money(c.plaid_limit)}. Enter a different amount only if that's wrong.`
+        : `<strong>Plaid doesn't report a limit for this card.</strong> Enter it so utilization and available credit are accurate.`}
+        Leave empty to use Plaid's value.</p>
+      <div class="money-input" style="margin-bottom:14px"><span>$</span>
+        <input id="limit-input" type="text" inputmode="decimal" autocomplete="off" placeholder="${c.plaid_limit != null ? Number(c.plaid_limit).toLocaleString('en-US') : 'e.g. 12,000'}"
+          value="${c.credit_limit_manual ? Number(c.credit_limit_manual).toLocaleString('en-US') : ''}"></div>
       <label class="cell-label" for="img-url">Card image</label>
       <p class="muted" style="font-size:13px;margin:2px 0 6px">Upload a picture of this card, or paste an https link to one.
         ${c.image_data ? '<strong>Currently using an uploaded image.</strong>' : ''}</p>
@@ -429,7 +454,7 @@ async function loadDetail(id) {
     </div>`;
   $('#d-stats').innerHTML = `
     <div class="stat"><div class="label">Current balance</div><div class="value num">${money(c.current_balance)}</div>
-      <div class="sub num">${pct} of ${money(c.credit_limit)}</div></div>
+      <div class="sub num">${pct} of ${money(c.credit_limit)}${limitNote(c)}</div></div>
     <div class="stat"><div class="label">Next payment</div><div class="value">${fmtDate(c.next_due_date)}</div>
       <div class="sub">${dueBadge(c)}</div></div>
     <div class="stat"><div class="label">Statement balance</div><div class="value num">${money(c.last_statement_balance)}</div>
@@ -480,11 +505,19 @@ async function saveCard(image_action, extra = {}, btnId = 'img-save', doneText =
   }
 }
 function saveFromForm() {
+  // credit limit: sent only when the field changed; empty clears it (back to Plaid's value)
+  const raw = $('#limit-input').value.replace(/[$,\s]/g, '');
+  const limit = raw === '' ? null : Number(raw);
+  if (limit !== null && (!Number.isFinite(limit) || limit <= 0 || limit > 1e7)) {
+    flashButton($('#img-save'), false, 'Check limit');
+    return alert('Enter the credit limit as a dollar amount, for example 12000.');
+  }
+  const extra = (limit ?? null) !== (detail.card.credit_limit_manual ?? null) ? { credit_limit_manual: limit } : {};
   const url = $('#img-url').value.trim();
   const urlChanged = url !== (detail.card.image_url || '');
-  if (urlChanged && url) return saveCard('url', { image_url: url });
-  if (urlChanged && !url && !detail.card.image_data) return saveCard('clear', {}, 'img-save', 'Saved');
-  return saveCard('keep');
+  if (urlChanged && url) return saveCard('url', { image_url: url, ...extra });
+  if (urlChanged && !url && !detail.card.image_data) return saveCard('clear', extra, 'img-save', 'Saved');
+  return saveCard('keep', extra);
 }
 // Resize in the browser to card size (keeps transparency) so the stored image stays small.
 async function imageFileToDataUrl(file) {
@@ -529,7 +562,7 @@ $('#d-art').addEventListener('change', async e => {
   e.target.value = '';
 });
 $('#d-art').addEventListener('keydown', e => {
-  if ((e.target.id === 'img-url' || e.target.id === 'nm-input') && e.key === 'Enter') saveFromForm();
+  if (['img-url', 'nm-input', 'limit-input'].includes(e.target.id) && e.key === 'Enter') saveFromForm();
 });
 $('#range').addEventListener('change', () => detail && loadDetail(detail.card.account_id));
 $('#back').addEventListener('click', () => { location.hash = ''; });
